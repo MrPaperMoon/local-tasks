@@ -30,7 +30,7 @@ async function api(method, args, revision) {
       // Never retry a write against the replacement.
       location.replace('/?area-changed')
     }
-    throw new Error(data.error?.message || 'Ошибка локального сервера')
+    throw new Error(data.error?.message || 'The local server returned an error.')
   }
   return data.unchanged ? null : data
 }
@@ -64,9 +64,9 @@ function board(data) {
   s.byKey=new Map(data.tasks.map(t=>[t.key,t]))
 }
 function nav() {
-  document.title=`${s.board.project.key} · ${views[s.view]} · Локальные задачи`
+  document.title=`${s.board.project.key} · ${views[s.view]} · Local Tasks`
   $('#crumb').textContent=views[s.view]
-  $('#heading h1').textContent=({queue:'Очередь задач',history:'История событий'})[s.view] || views[s.view]
+  $('#heading h1').textContent=({queue:'Task queue',history:'Event history'})[s.view] || views[s.view]
   $('.search').hidden=s.view!=='queue'
   for(const a of document.querySelectorAll('[data-nav]')) {
     if(a.dataset.nav===s.view) a.setAttribute('aria-current','page')
@@ -119,7 +119,7 @@ async function drawDetail() {
     return
   }
   const moved=target.dataset.key!==s.selected
-  if(moved) target.innerHTML='<div class="starting">Читаю контекст…</div>'
+  if(moved) target.innerHTML='<div class="starting">Loading task context…</div>'
   try {
     const data=await api('get_context',{key:s.selected})
     if(stamp!==detailSerial) return
@@ -131,7 +131,7 @@ async function drawDetail() {
     target.scrollTop=moved?0:oldScroll
   } catch(e) {
     if(stamp===detailSerial) {
-      target.innerHTML=`<div class="detail-body"><button data-go="back" class="secondary">Закрыть</button><p>${esc(e.message)}</p></div>`
+      target.innerHTML=`<div class="detail-body"><button data-go="back" class="secondary">Close</button><p>${esc(e.message)}</p></div>`
     }
   }
 }
@@ -256,7 +256,7 @@ async function action(el) {
   const a=el.dataset
   if (a.copy!==undefined) {
     await navigator.clipboard.writeText(a.copy)
-    notice('Скопировано')
+    notice('Copied')
   } else if (a.task) {
     modal.close()
     selectTask(a.task)
@@ -358,7 +358,7 @@ async function refresh() {
     }
     const status=$('.connection')
     if(status) {
-      status.innerHTML='<i></i>Локально'
+      status.innerHTML='<i></i>Local'
       status.classList.remove('offline')
       status.removeAttribute('title')
     }
@@ -367,7 +367,7 @@ async function refresh() {
     if(el) {
       el.title=err.message
       el.classList.add('offline')
-      el.innerHTML='<i></i>Нет связи'
+      el.innerHTML='<i></i>Disconnected'
     }
   } finally {s.busy=false}
 }
@@ -377,7 +377,7 @@ async function start() {
   s.mode=info.mode; s.command=info.command
   if(location.search==='?area-changed') {
     window.history.replaceState({},'','/')
-    notice('Хранилище изменилось. Прежняя доска закрыта.')
+    notice('Storage changed. The previous board has been closed.')
   }
   if(s.mode==='catalog') {
     s.projects=(await api('projects')).projects
@@ -393,6 +393,6 @@ async function start() {
   setInterval(refresh,4000)
 }
 start().catch(e=>{
-  app.innerHTML=`<main class="catalog">${empty('Не удалось открыть область',e.message,'folder')}
-    <a class="link" href="/">Вернуться к проектам</a></main>`
+  app.innerHTML=`<main class="catalog">${empty('Could not open the workspace',e.message,'folder')}
+    <a class="link" href="/">Back to projects</a></main>`
 })

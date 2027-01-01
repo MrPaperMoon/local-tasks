@@ -26,17 +26,17 @@ class Tracker(Workflow, Artifacts):
             if not path:
                 key = self.project or os.environ.get("LOCAL_TASKS_PROJECT")
                 if not key:
-                    raise TrackerError("unbound", "Выберите проект или файл одной области.")
+                    raise TrackerError("unbound", "Select a project or a project database file.")
                 self.project = identifier(key)
                 path = default_root() / "projects" / self.project / "tasks.sqlite3"
         file = Path(path).expanduser().absolute()
         if file.is_symlink():
-            raise TrackerError("storage", "Ожидается файл области без символических ссылок.")
+            raise TrackerError("storage", "Use a project database file that is not a symbolic link.")
         if (self.project or not create) and not file.is_file():
-            raise TrackerError("not_found", "Файл проекта не найден.")
+            raise TrackerError("not_found", "Project file not found.")
         self.path = file.parent.resolve() / file.name
         self.actor = string(actor or os.environ.get("LOCAL_TASKS_ACTOR") or getpass.getuser(),
-                            "Автор", 80)
+                            "Author", 80)
         new_file = False
         if create and not self.project:
             self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -53,16 +53,16 @@ class Tracker(Workflow, Artifacts):
             with inspect_database(self.path) as (db, version):
                 tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
                 if version == 1 and {"projects", "tasks", "events"} <= tables:
-                    raise TrackerError("migration_required", "База v1. Сначала выполните tasks migrate.")
+                    raise TrackerError("migration_required", "This is a v1 database. Run tasks migrate first.")
                 if version != 2 or not V2_TABLES <= tables:
-                    raise TrackerError("storage", "Неизвестная схема базы данных.")
+                    raise TrackerError("storage", "Unrecognized database schema.")
                 self._check_project(db)
 
     def _check_file(self):
         """Identity stays stable across edits, but changes if the file is replaced."""
         if self.path.resolve() != self.path or not os.path.samestat(
                 self._identity, database_file(self.path)):
-            raise TrackerError("wrong_project", "Файл области был заменён. Откройте проект повторно.")
+            raise TrackerError("wrong_project", "The database file was replaced. Reopen the project.")
 
     def storage_identity(self):
         """Check the file and the area before serving even metadata-only HTTP requests."""
@@ -91,11 +91,11 @@ class Tracker(Workflow, Artifacts):
     def _check_project(self, db):
         area = db.execute("SELECT hex(identity) FROM area WHERE singleton=1").fetchone()
         if not area or len(area[0]) != 32 or (self.area_id and area[0] != self.area_id):
-            raise TrackerError("wrong_project", "Изменилась область данных. Откройте проект повторно.")
+            raise TrackerError("wrong_project", "The workspace has changed. Reopen the project.")
         self.area_id = area[0]
         rows = db.execute("SELECT key FROM projects LIMIT 2").fetchall()
         if len(rows) > 1 or (self.project and (not rows or rows[0][0] != self.project)):
-            raise TrackerError("wrong_project", "Файл не соответствует выбранному проекту.")
+            raise TrackerError("wrong_project", "The file does not match the selected project.")
         if rows and not self.project:
             self.project = identifier(rows[0][0])
 
@@ -123,32 +123,32 @@ class Tracker(Workflow, Artifacts):
             db.commit()
         except sqlite3.IntegrityError as exc:
             if "projects.directory" in str(exc):
-                raise TrackerError("conflict", "К этой папке уже привязан проект.") from exc
+                raise TrackerError("conflict", "This directory is already linked to a project.") from exc
             if "projects.key" in str(exc):
-                raise TrackerError("conflict", "Проект с таким ключом уже существует.") from exc
+                raise TrackerError("conflict", "A project with this key already exists.") from exc
             raise
         except sqlite3.OperationalError as exc:
             if "locked" in str(exc):
-                raise TrackerError("busy", "База занята. Повторите запрос.") from exc
+                raise TrackerError("busy", "The database is busy. Try again.") from exc
             raise
         finally:
             db.close()  # rolls back any unfinished transaction
 
     def _actor(self, actor):
-        return self.actor if actor is None else string(actor, "Автор", 80)
+        return self.actor if actor is None else string(actor, "Author", 80)
 
     @staticmethod
     def _get(db, key, task=False):
         query = TASKS + " WHERE t.key=?" if task else "SELECT * FROM projects WHERE key=?"
         row = db.execute(query, (key,)).fetchone()
         if not row:
-            raise TrackerError("not_found", f"Ключ {key} не найден.")
+            raise TrackerError("not_found", f"Key {key} not found.")
         return record(row)
 
     def _active_project(self, db, key):
         project = self._get(db, key)
         if project["archived"]:
-            raise TrackerError("archived", f"Сначала восстановите проект {key} из архива.")
+            raise TrackerError("archived", f"Restore project {key} from the archive first.")
         return project
 
     @staticmethod
@@ -167,7 +167,7 @@ class Tracker(Workflow, Artifacts):
         fields = validate(dict(name=name, directory=directory, color=color), PROJECT_FIELDS)
         with self._db(write=True) as db:
             if self.project is not None or db.execute("SELECT 1 FROM projects").fetchone():
-                raise TrackerError("conflict", "В области уже есть проект. Создайте другую область.")
+                raise TrackerError("conflict", "This workspace already has a project. Create a separate workspace.")
             stamp = now()
             db.execute("""INSERT INTO projects(key,name,directory,color,created_at,updated_at)
                           VALUES(:key,:name,:directory,:color,:stamp,:stamp)""",
@@ -199,11 +199,11 @@ class Tracker(Workflow, Artifacts):
                     assignee="", tags=None, due="", depends_on=None, actor=None):
         project, actor = identifier(project), self._actor(actor)
         if status != "todo":
-            invalid("Задача создаётся в очереди. Затем используйте claim_task.")
+            invalid("New tasks start in the queue. Use claim_task to start work.")
         if depends_on is None:
             depends_on = []
         if not isinstance(depends_on, list):
-            invalid("Передайте список ключей задач.")
+            invalid("Provide a list of task keys.")
         parents = [identifier(ref, task=True) for ref in depends_on]
         fields = validate(dict(title=title, description=description, status=status, priority=priority,
                                assignee=assignee, tags=[] if tags is None else tags, due=due), TASK_FIELDS)
@@ -233,7 +233,7 @@ class Tracker(Workflow, Artifacts):
         key = current["key"]
         self._check_version(current, version)
         if current["archived"] and fields != {"archived": False}:
-            raise TrackerError("archived", f"Сначала восстановите {key} из архива.")
+            raise TrackerError("archived", f"Restore {key} from the archive first.")
         changed = {k: v for k, v in fields.items() if current[k] != v}
         if not changed and not details:
             return current
@@ -265,24 +265,24 @@ class Tracker(Workflow, Artifacts):
             self._check_version(task, version)
             if "status" in fields and fields["status"] != task["status"]:
                 self._unblocked(task)
-                invalid("Для перехода используйте claim_task, report_task, release_task или reopen_task.")
+                invalid("Use claim_task, report_task, release_task or reopen_task to change the task status.")
             self._owner(task, actor)
             if "assignee" in fields and task["assignee"] != fields["assignee"]:
                 if task["status"] != "todo" or task["assignee"]:
-                    invalid("Для передачи используйте report_task или release_task.")
+                    invalid("Use report_task or release_task to transfer work.")
             if fields.get("archived") and (task["status"] in ("in_progress", "review")
                                            or task["awaiting_handoff"]):
-                invalid("Сначала завершите или освободите задачу.")
+                invalid("Finish or release the task first.")
             self._guard_parent(db, task, fields)
             return self._update(db, task, version, fields, actor, "task_updated")
 
     def reopen_task(self, key, version, reason, *, actor=None):
         key, actor = identifier(key, task=True), self._actor(actor)
-        reason = string(reason, "Причина", 2000, multiline=True)
+        reason = string(reason, "Reason", 2000, multiline=True)
         with self._db(write=True) as db:
             task = self._writable(db, key, version)
             if task["status"] != "done":
-                invalid("Открыть повторно можно только завершённую задачу.")
+                invalid("Only completed tasks can be reopened.")
             fields = {"status": "todo", "assignee": ""}
             self._guard_parent(db, task, fields)
             item = self._update(db, task, version, fields, actor, "task_reopened", {"reason": reason})
@@ -291,12 +291,12 @@ class Tracker(Workflow, Artifacts):
 
     def add_comment(self, key, text, *, actor=None):
         key, actor = identifier(key, task=True), self._actor(actor)
-        text = string(text, "Комментарий", 8000, multiline=True)
+        text = string(text, "Comment", 8000, multiline=True)
         with self._db(write=True) as db:
             task = self._get(db, key, True)
             self._active_project(db, task["project"])
             if task["archived"]:
-                raise TrackerError("archived", "Задача в архиве.")
+                raise TrackerError("archived", "This task is archived.")
             stamp = now()
             # Appends do not invalidate concurrent edits to task fields.
             event_id = self._event(db, task["project"], key, actor, "comment", {"text": text}, stamp)
@@ -328,13 +328,13 @@ class Tracker(Workflow, Artifacts):
             tests.append(available if boolean(ready) else "NOT " + available)
         if assignee is not None:
             tests.append("fold(t.assignee)=?")
-            args.append(string(assignee, "Исполнитель", 80, empty=True).casefold())
+            args.append(string(assignee, "Assignee", 80, empty=True).casefold())
         if tag is not None:
             tests.append("has_tag(t.tags, ?)")
-            args.append(string(tag, "Метка", 32).casefold())
+            args.append(string(tag, "Tag", 32).casefold())
         if query is not None:
             tests.append("instr(fold(t.key||' '||t.title||' '||t.description||' '||t.tags), ?)>0")
-            args.append(string(query, "Поиск", 240, empty=True).casefold())
+            args.append(string(query, "Search query", 240, empty=True).casefold())
         where = " WHERE " + " AND ".join(tests)
         with self._db() as db:
             if project is not None:
@@ -396,11 +396,11 @@ class Tracker(Workflow, Artifacts):
         path = Path(destination).expanduser().absolute()
         with self._db() as source:
             if any(os.path.lexists(str(path) + ext) for ext in ("-wal", "-shm", "-journal")):
-                raise TrackerError("conflict", "У файла назначения уже существует журнал.")
+                raise TrackerError("conflict", "A journal already exists for the destination file.")
             try:
                 path.touch(exist_ok=False, mode=0o600)
             except FileExistsError:
-                raise TrackerError("conflict", "Резервная копия должна быть новым файлом.")
+                raise TrackerError("conflict", "Choose a new file for the backup.")
             try:
                 with closing(sqlite3.connect(path)) as target:
                     source.backup(target)

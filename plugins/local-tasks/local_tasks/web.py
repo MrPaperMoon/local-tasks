@@ -113,24 +113,24 @@ class Handler(BaseHTTPRequestHandler):
 
     def body(self):
         if self.headers.get_content_type() != "application/json":
-            self.problem(415, "Ожидается application/json.")
+            self.problem(415, "Expected application/json.")
             return
         length = int(self.headers.get("Content-Length", "-1"))
         if not 0 <= length <= 1024 * 1024:
-            self.problem(413, "Некорректный размер запроса.")
+            self.problem(413, "Invalid request size.")
             return
         args = json.loads(self.rfile.read(length).decode("utf-8"))
         if not isinstance(args, dict):
-            invalid("Ожидается объект JSON.")
+            invalid("Expected a JSON object.")
         return args
 
     def dispatch(self):
         host = self.headers.get("Host")
         port = self.server.server_port
         if host not in (f"127.0.0.1:{port}", f"localhost:{port}"):
-            return self.problem(403, "Неверный адрес сервера.")
+            return self.problem(403, "Invalid server address.")
         if self.headers.get("Origin", "http://" + host) != "http://" + host:
-            return self.problem(403, "Запросы с другого сайта запрещены.")
+            return self.problem(403, "Cross-origin requests are not allowed.")
         path, get = urlsplit(self.path).path, self.command == "GET"
         if get and path in FILES:
             file, mime = FILES[path]
@@ -138,17 +138,17 @@ class Handler(BaseHTTPRequestHandler):
         match = ROUTE.fullmatch(path)
         catalog = self.server.catalog
         if not match or (not catalog and (match[1] or match[2])):
-            return self.problem(404, "Страница не найдена.")
+            return self.problem(404, "Page not found.")
         demo, key, action = match.groups()
         if get and not action:
             return self.send(200, (STATIC / "index.html").read_bytes(), "text/html")
         if self.headers.get("X-Local-Tasks") != "1":
-            return self.problem(403, "Запросите данные из локальной доски.")
+            return self.problem(403, "Request data through the local board.")
         db = self.server.demo() if demo else (catalog.open(key) if key else self.server.source)
         scope = instance(db)
         requested = self.headers.get("X-Local-Scope")
         if requested is not None and requested != scope:
-            raise TrackerError("scope_changed", "Хранилище изменилось. Откройте доску заново.")
+            raise TrackerError("scope_changed", "The storage location changed. Reopen the board.")
         if get and action == "info":
             mode = ("demo" if demo else "project" if key else "catalog" if catalog else "pinned")
             info = {"mode": mode, "instance": scope}
@@ -157,7 +157,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, info)
         if catalog and not demo and not key:
             if action != "projects":
-                return self.problem(404, "Сначала выберите проект.")
+                return self.problem(404, "Select a project first.")
             if get:
                 items = catalog.list()["projects"]
                 return self.send(200, {"projects": [{"key": r["key"], "name": r["name"]} for r in items]})
@@ -165,7 +165,7 @@ class Handler(BaseHTTPRequestHandler):
             if args is None:
                 return
             if set(args) != {"key", "name"}:
-                invalid("Для новой области нужны ключ и название.")
+                invalid("A new project requires a key and a name.")
             item = catalog.create(**args, actor="local-operator", catalog_id=scope)
             return self.send(201, {"key": item["key"], "name": item["name"]})
 
@@ -185,15 +185,15 @@ class Handler(BaseHTTPRequestHandler):
         if get and action == "config" and not demo:
             return self.send(200, mcp_config(db))
         if get or action not in TOOLS and action != "download":
-            return self.problem(404, "Команда не найдена.")
+            return self.problem(404, "Tool not found.")
         if action in TOOLS and not TOOLS[action]["annotations"]["readOnlyHint"]:
-            return self.problem(403, "Изменения задач выполняют агенты через MCP или CLI.")
+            return self.problem(403, "Use MCP or the CLI to update tasks.")
         args = self.body()
         if args is None:
             return
         if action == "download":
             if set(args) != {"id"}:
-                invalid("Укажите ID редакции.")
+                invalid("Specify an artifact revision ID.")
             return self.send(200, db.artifact_bytes(args["id"])[1], "application/octet-stream")
         self.send(200, call(db, action, args))
 
@@ -205,11 +205,11 @@ class Handler(BaseHTTPRequestHandler):
                       "wrong_project": 404, "unknown_tool": 404, "busy": 503}.get(error.code, 400)
             self.send(status, {"error": error.as_dict()})
         except (ValueError, RecursionError):
-            self.problem(400, "Некорректный запрос.")
+            self.problem(400, "Invalid request.")
         except (ConnectionError, TimeoutError):
             pass
         except (sqlite3.Error, OSError):
-            self.problem(500, "Не удалось прочитать или записать локальные данные.")
+            self.problem(500, "Could not read or write local data.")
 
     do_POST = do_GET
 
@@ -230,7 +230,7 @@ def same_board(source, port):
 
 def serve(source, port=8765, open_browser=False):
     if not 0 <= port <= 65535:
-        raise TrackerError("invalid", "Порт должен быть от 0 до 65535.")
+        raise TrackerError("invalid", "The port must be between 0 and 65535.")
     if open_browser:
         import webbrowser
     try:
@@ -241,11 +241,11 @@ def serve(source, port=8765, open_browser=False):
         if open_browser and same_board(source, port):
             webbrowser.open(f"http://127.0.0.1:{port}/")
             return
-        raise TrackerError("port_busy", f"Порт {port} занят. Запустите доску с --port 0.") from exc
+        raise TrackerError("port_busy", f"Port {port} is already in use. Start the board with --port 0.") from exc
     with board as server:
         url = f"http://127.0.0.1:{server.server_port}/"
-        label = "Каталог" if server.catalog else f"Проект {source.project}"
-        print(f"{url}\n{label} · для остановки нажмите Ctrl+C.", flush=True)
+        label = "Project catalog" if server.catalog else f"Project {source.project}"
+        print(f"{url}\n{label} · Press Ctrl+C to stop.", flush=True)
         if open_browser:
             webbrowser.open(url)
         try:

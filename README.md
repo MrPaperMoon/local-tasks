@@ -1,40 +1,40 @@
-![Локальные задачи. Один проект — один файл SQLite. Аналитик передаёт api.json из APP-1 разработчику в APP-2.](docs/images/cover.svg)
+![Local Tasks. One SQLite file per project. An analyst on APP-1 passes api.json to a developer on APP-2.](docs/images/cover.svg)
 
-**Локальный трекер для ИИ-агентов с MCP и CLI.** Один агент согласовал API и закончил сеанс. Другой берёт задачу в новом чате и сразу получает отчёт, результат проверки и ссылку на ту самую версию `api.json`.
+**AI agents share tasks and files locally through MCP or the CLI.** An analyst approves `api.json` and ends the session. A developer starts a fresh session, claims the next task, and gets the analyst’s report, verification results, and the exact file revision the analyst approved.
 
-[Быстрый старт](#быстрый-старт) · [Агенты и MCP](#агенты-и-mcp) · [Демопроект](#демопроект) · [Презентация в PDF](docs/presentation.pdf) · [Справочник](docs/guide.md)
+[Quick start](#quick-start) · [Agents and MCP](#agents-and-mcp) · [Demo project](#demo-project) · [Presentation (PDF)](docs/presentation.pdf) · [Guide](docs/guide.md)
 
-## Быстрый старт
+## Quick start
 
-Нужен **Python 3.9+** со стандартным модулем SQLite. Запускайте команды из корня репозитория. Для работы через терминал достаточно этих файлов. Устанавливать плагин или запускать доску необязательно.
+Run the commands from the repository root with **Python 3.9+** and its standard SQLite module. The CLI works on its own. The plugin and browser board are optional.
 
-В новом проекте `APP` аналитик готовит контракт. Разработчик сможет взять `APP-2`, когда аналитик закроет `APP-1`.
+Start with a fresh `APP` project. The developer’s task, `APP-2`, waits for the analyst to finish `APP-1`.
 
 ```sh
-./tasks init APP "Клиент API"
-./tasks add APP "Согласовать маршрут заказа"
-./tasks add APP "Реализовать клиент" --depends-on APP-1
+./tasks init APP "Order API client"
+./tasks add APP "Agree on the order endpoint"
+./tasks add APP "Build the client" --depends-on APP-1
 
 ./tasks next APP --actor analyst
 ./tasks publish APP-1 --actor analyst --version 2 \
   --name api.json --text '{"method":"POST","path":"/orders"}'
 ./tasks done APP-1 --actor analyst --version 2 \
-  --summary "Согласован POST /orders" --verification "Проверены поля method и path"
+  --summary "Agreed on POST /orders" --verification "Checked method and path"
 
 ./tasks next APP --actor developer --pretty
 ```
 
-В последнем ответе найдите `"key": "APP-2"`. В `inputs[0].report` лежит отчёт аналитика, а в `artifacts[0].id` этого отчёта — ID файла. Чтобы прочитать его, подставьте ID в `./tasks read <ID> --project APP`.
+The last command claims `APP-2`. Its JSON response includes the analyst’s report in `inputs[0].report`. Copy the ID from `inputs[0].report.artifacts[0].id` and run `./tasks read <ID> --project APP` to read the contract.
 
-Здесь `--version 2` — версия **задачи** после `next`. У **файла** своя нумерация, начиная с 1. В скриптах берите `version` из ответа движка.
+Here `--version 2` is the **task version** after the claim. **File revisions** start at 1 and advance independently. In scripts, use the `version` returned by the engine.
 
 <details>
-<summary><strong>Как передать проверенную версию, если уже есть новый черновик?</strong></summary>
+<summary><strong>What if a newer draft exists when the analyst signs off?</strong></summary>
 
-Продолжите в том же проекте. У `APP-3` будет две редакции `api.json`. Сохраним ID первой, опубликуем вторую и явно укажем в отчёте первую.
+Continue in the same project. Save the ID of the approved file, publish a second draft, then pin the first revision in the report.
 
 ```sh
-./tasks add APP "Согласовать версию API"
+./tasks add APP "Approve an API version"
 ./tasks claim APP-3 --actor analyst
 
 approved=$(./tasks publish APP-3 --actor analyst --version 2 \
@@ -44,65 +44,65 @@ approved=$(./tasks publish APP-3 --actor analyst --version 2 \
 ./tasks publish APP-3 --actor analyst --version 2 --expected-revision 1 \
   --name api.json --text '{"path":"/v2/orders"}'
 ./tasks done APP-3 --actor analyst --version 2 --artifact "$approved" \
-  --summary "Поддерживаем v1" --verification "Маршрут v1 согласован"
+  --summary "Keep v1" --verification "Approved the v1 endpoint"
 ./tasks context APP-3 --pretty
 ```
 
-В `last_report.artifacts` закреплена редакция 1, хотя в `artifacts` уже лежит редакция 2. Команда `./tasks read "$approved" --project APP` возвращает маршрут `/v1/orders`.
+The report in `last_report.artifacts` points to revision 1. The top-level `artifacts` list shows revision 2. Run `./tasks read "$approved" --project APP` to retrieve `/v1/orders`.
 
 </details>
 
-## Агенты и MCP
+## Agents and MCP
 
 ```sh
 ./tasks config APP --actor developer
 ```
 
-Команда печатает параметры запуска для MCP-клиента и оставляет настройки клиента без изменений. Для прямого запуска по stdio используйте `./tasks mcp APP --actor developer`. Дайте каждому агенту постоянное имя, чтобы он мог продолжить работу после перезапуска.
+This prints launch settings for an MCP client and leaves its configuration untouched. To run the server directly over stdio, use `./tasks mcp APP --actor developer`. Give each agent a stable name so it can resume work across sessions.
 
-| Что нужно агенту | Как это сделать |
+| Goal | MCP call |
 | --- | --- |
-| Вернуться в проект | Вызвать `workspace` и открыть свою задачу из `active` через `get_context`. |
-| Взять новую задачу | Вызвать `claim_task`. Движок проверит зависимости и назначит одного исполнителя в одной транзакции. |
-| Получить материалы | Взять ID из `inputs[].report.artifacts` и передать его в `get_artifact`. |
-| Передать результат | Сохранить файл через `publish_artifact`, затем вызвать `report_task` с результатом проверки и ID редакций. |
-| Догнать изменения | Читать `list_events` с `after` от последнего обработанного события своего проекта. |
+| Resume work | Call `workspace`, then `get_context` for a task in `active`. |
+| Start a task | Call `claim_task`. The engine checks prerequisites and assigns one owner in a single transaction. |
+| Read an input | Pass an ID from `inputs[].report.artifacts` to `get_artifact`. |
+| Hand off a result | Save files with `publish_artifact`. Call `report_task` with `key`, `version`, `outcome="handoff"`, `to_agent`, `next_step`, `summary`, `verification`, and the pinned `artifact_ids`. |
+| Catch up | Call `list_events` with `after` set to the last event ID processed in this project. |
 
-**Граница проекта.** Один MCP-процесс работает с одним проектом и от имени одного агента. Очередь, связи, содержимое файлов и журнал хранятся вместе в `.data/projects/APP/tasks.sqlite3`. Сослаться на задачу другого проекта через зависимость нельзя. Локальный оператор с доступом к файлам и CLI может выбрать другую базу. Для недоверенных процессов нужны ограничения ОС.
+**One project per MCP session.** Each server process works as one agent in one project. The queue, dependencies, file contents, and event log live together in `.data/projects/APP/tasks.sqlite3`. The engine rejects cross-project links. A local operator with CLI and file access can choose another database. Use OS permissions to isolate untrusted processes.
 
-Если запись вернула `conflict`, перечитайте `get_context` и проверьте владельца и `version`. Если процесс остановился посреди работы, используйте прежнее имя агента или [верните задачу в очередь](docs/guide.md#работа-агентов).
+If a write returns `conflict`, call `get_context` again and check the owner and `version`. After an interruption, resume with the same agent name or [return the task to the queue](docs/guide.md#recover-interrupted-work).
 
-[Инструкция для агента](plugins/local-tasks/skills/tasks/SKILL.md) · [Правила изоляции и передачи](docs/agent-workflow.md) · [Резервные копии](docs/guide.md#перенос-и-копии)
+[Agent instructions](plugins/local-tasks/skills/tasks/SKILL.md) · [Workflow guarantees](docs/agent-workflow.md) · [Backups](docs/guide.md#migration-and-backups)
 
-## Демопроект
+## Demo project
 
 ```sh
 ./tasks board
 ```
 
-Откройте [граф оформления заказа](http://127.0.0.1:8765/demo/#graph). Временный проект `WEB` существует до остановки сервера. На [главной странице доски](http://127.0.0.1:8765/) можно открыть свой `APP`.
+Open the [checkout graph](http://127.0.0.1:8765/demo/#graph). The temporary `WEB` project lasts until you stop the server. Open the [project catalog](http://127.0.0.1:8765/) to inspect your own `APP` project.
 
-### Почему проверка заказа ждёт?
+### Why are the checkout tests waiting?
 
-`WEB-5` зависит от двух задач. Обработчик `WEB-3` ещё на проверке, а форму `WEB-4` собирает другой агент. Пока оба результата не готовы, движок может выдать независимую задачу `WEB-9`.
+`WEB-5` needs both the order API and the checkout form. The API is in review on `WEB-3`, and another agent is building the form on `WEB-4`. In the meantime, an agent can claim independent work such as `WEB-9`.
 
-![Граф проекта WEB. От WEB-3 и WEB-4 к WEB-5 ведут пунктирные стрелки незавершённых зависимостей.](docs/images/dependencies.png)
+![The WEB dependency graph. Dashed arrows from WEB-3 and WEB-4 show the unfinished prerequisites of WEB-5.](docs/images/dependencies.png)
 
-### Что увидит проверяющий?
+### What does the reviewer see?
 
-Откройте [карточку WEB-3](http://127.0.0.1:8765/demo/#queue/WEB-3). Агент `api-dev` передал `qa-runner` результаты трёх проверок, пример ответа и следующий шаг. Откройте `response.json` и сверьте расчёт. К заказу на 2 750 ₽ добавилось 250 ₽ за доставку.
+Open [WEB-3](http://127.0.0.1:8765/demo/#queue/WEB-3). The developer `api-dev` sent `qa-runner` three test results, a sample response, and a request to check the shipping fee. Open `response.json`. Why does a 3,000 RUB total include shipping? The 2,750 RUB subtotal falls below the free shipping threshold, so the API adds 250 RUB.
 
-![Очередь задач и открытый отчёт WEB-3. В нём закреплены checks.txt и response.json, ниже доступны отчёты WEB-1 и WEB-2.](docs/images/review.png)
+![The WEB-3 report pins checks.txt and response.json. The reviewer can also read the reports from WEB-1 and WEB-2.](docs/images/review.png)
 
-Для доступа только к своему проекту остановите сервер и запустите `./tasks board --project APP`. Доску на `127.0.0.1` могут читать другие локальные процессы.
+To show only one project, stop the server and run `./tasks board --project APP`. Other local processes can read the board on `127.0.0.1`.
 
-## Проверка и сборка
+## Test and package
 
 ```sh
 python3 -B -m unittest -q
 python3 -B scripts/package_plugin.py
 ```
 
-Архив `dist/local-tasks.zip` содержит движок, локальную доску, описание плагина и инструкцию для агентов. Базы проектов и настройки клиента остаются на машине.
+The archive at `dist/local-tasks.zip` contains the engine, local board, plugin manifest, and agent instructions. Project databases and client settings stay on your machine.
 
-Для [AI Office](https://github.com/MrPaperMoon/ai-office) команда `./tasks office APP --markdown` создаёт снимок состояния проекта в формате `team-dashboard`. [Справочник](docs/guide.md) описывает привязку каталогов, перенос данных и ограничения на размер файлов.
+For [AI Office](https://github.com/MrPaperMoon/ai-office), run `./tasks office APP --markdown` to export a `team-dashboard` snapshot. The [guide](docs/guide.md) covers directory bindings, migration, and file size limits.

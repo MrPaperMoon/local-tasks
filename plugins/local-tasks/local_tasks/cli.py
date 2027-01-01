@@ -30,78 +30,79 @@ def folder(value):
 
 def arguments(argv):
     common = argparse.ArgumentParser(add_help=False, argument_default=argparse.SUPPRESS)
-    common.add_argument("--root", type=Path, help="корень каталога проектов")
-    common.add_argument("--db", type=Path, metavar="FILE", help="открыть существующий файл одного проекта")
-    common.add_argument("--project", dest="pin", metavar="KEY", help="ограничить команду этим проектом")
-    common.add_argument("--area-id", help="проверить идентификатор области для --db")
-    common.add_argument("--catalog-id", help="проверить каталог при init с --root")
-    common.add_argument("--actor", help="имя агента или оператора")
-    common.add_argument("--json", action="store_true", help="JSON для скриптов (по умолчанию)")
-    common.add_argument("--pretty", action="store_true", help="JSON с отступами")
+    common.add_argument("--root", type=Path, help="root directory of the project catalog")
+    common.add_argument("--db", type=Path, metavar="FILE", help="open an existing project database")
+    common.add_argument("--project", dest="pin", metavar="KEY", help="limit this command to the specified project")
+    common.add_argument("--area-id", help="verify the workspace ID for --db")
+    common.add_argument("--catalog-id", help="verify the catalog ID when running init with --root")
+    common.add_argument("--actor", help="agent or operator name")
+    common.add_argument("--json", action="store_true", help="output JSON for scripts (default)")
+    common.add_argument("--pretty", action="store_true", help="indent JSON output")
     root = argparse.ArgumentParser(prog="tasks", parents=[common],
-                                   description="Локальные рабочие области агентов. Сначала tasks projects, "
-                                               "затем tasks workspace KEY --actor NAME. "
-                                               "Для нового проекта выполните tasks init KEY Название.")
+                                   description="Local task tracking for agents. Run tasks projects to list projects, "
+                                               "then tasks workspace KEY --actor NAME to see your work. "
+                                               "To create a project, run tasks init KEY NAME.")
     root.add_argument("--version", action="version", version=__version__)
-    commands = root.add_subparsers(dest="command", metavar="команда", required=True)
+    commands = root.add_subparsers(dest="command", metavar="command", required=True)
 
     def command(name, help_text):
         return commands.add_parser(name, parents=[common], help=help_text,
                                    description=help_text, argument_default=argparse.SUPPRESS)
 
     def project_options(parser):
-        parser.add_argument("--dir", dest="directory", type=folder, help="привязать папку")
+        parser.add_argument("--dir", dest="directory", type=folder, help="link this directory to the project")
         parser.add_argument("--color", choices=COLORS)
 
     def task_options(parser):
         parser.add_argument("-d", "--description")
         parser.add_argument("-p", "--priority", choices=PRIORITIES)
-        parser.add_argument("--assignee", help="назначить свободную задачу")
-        parser.add_argument("--due", help="дата ГГГГ-ММ-ДД")
-        parser.add_argument("--tags", type=lambda s: s.split(",") if s else [], help="метки через запятую")
+        parser.add_argument("--assignee", help="assign an unclaimed task")
+        parser.add_argument("--due", help="due date in YYYY-MM-DD format")
+        parser.add_argument("--tags", type=lambda s: s.split(",") if s else [], help="comma-separated tags")
 
     def edit(name, help_text):
         parser = command(name, help_text)
         parser.add_argument("key")
-        parser.add_argument("--version", type=int, required=True, help="ожидаемая версия задачи или проекта")
+        parser.add_argument("--version", type=int, required=True, help="expected task or project version")
         return parser
 
     def page(parser):
         parser.add_argument("--limit", type=int)
         parser.add_argument("--offset", type=int)
 
-    p = command("init", "Создать изолированный проект")
+    p = command("init", "Create an isolated project")
     p.add_argument("key")
     p.add_argument("name")
     project_options(p)
-    p = command("projects", "Посмотреть каталог и привязку текущей папки")
+    p = command("projects", "List projects and show which one matches the current directory")
     p.add_argument("--all", dest="include_archived", action="store_true")
-    p = edit("project", "Изменить название, цвет или привязку проекта")
+    p = edit("project", "Change the project name, color or linked directory")
     p.add_argument("--name")
     project_options(p)
-    p = command("migrate", "Разделить общую базу v1 на отдельные проекты")
-    p.add_argument("--source", type=Path, help="по умолчанию tasks.sqlite3 в корне каталога")
+    p = command("migrate", "Split a shared v1 database into separate projects")
+    p.add_argument("--source", type=Path, help="defaults to tasks.sqlite3 in the catalog root")
     for name, label in (
-        ("workspace", "Доступная работа, активные задачи, препятствия и курсор"),
-        ("next", "Взять следующую доступную задачу вместе с контекстом"),
-        ("mcp", "Запустить MCP через stdio для одного проекта"),
-        ("config", "Показать конфигурацию MCP без установки"),
-        ("office", "Снимок проекта в формате AI Office"),
+        ("workspace", "Show available tasks, active work, blockers and the event cursor"),
+        ("next", "Claim the next available task and get its context"),
+        ("mcp", "Start an MCP server for one project over stdio"),
+        ("config", "Print the MCP configuration without installing anything"),
+        ("office", "Export a project snapshot for AI Office"),
     ):
         p = command(name, label)
         p.add_argument("project", nargs="?")
         if name == "workspace":
             p.add_argument("--limit", type=int)
         if name == "office":
-            p.add_argument("--demo", action="store_true", help="создать временный пример без рабочих данных")
-            p.add_argument("--markdown", action="store_true", help="блок team-dashboard для team.md")
-    p = command("add", "Создать задачу, при необходимости сразу со связями")
+            p.add_argument("--demo", action="store_true", help="use a separate temporary demo project")
+            p.add_argument("--markdown", action="store_true",
+                           help="format the snapshot as a team-dashboard block for team.md")
+    p = command("add", "Create a task with optional dependencies")
     p.add_argument("project", nargs="?")
     p.add_argument("title")
     p.add_argument("--depends-on", "--requires", action="append", metavar="KEY",
-                   help="ключ предпосылки, можно повторить")
+                   help="prerequisite task key (repeat for multiple tasks)")
     task_options(p)
-    p = command("list", "Найти задачи внутри одного проекта")
+    p = command("list", "Find tasks in one project")
     p.add_argument("project", nargs="?")
     p.add_argument("-s", "--status", choices=STATUSES)
     p.add_argument("-p", "--priority", choices=PRIORITIES)
@@ -111,35 +112,36 @@ def arguments(argv):
     for flag in ("archived", "ready", "blocked"):
         p.add_argument("--" + flag, action="store_true")
     page(p)
-    command("show", "Прочитать задачу и 30 последних событий").add_argument("key")
-    p = command("context", "Контекст для возобновления работы")
+    command("show", "Show a task and its 30 most recent events").add_argument("key")
+    p = command("context", "Get the context needed to resume a task")
     p.add_argument("key")
     p.add_argument("--limit", type=int)
-    p = edit("edit", "Изменить поля задачи")
+    p = edit("edit", "Edit task fields")
     p.add_argument("--title")
     task_options(p)
-    command("claim", "Взять конкретную задачу").add_argument("key")
-    for name, label in (("link", "Добавить предпосылку"), ("unlink", "Убрать предпосылку")):
+    command("claim", "Claim a specific task").add_argument("key")
+    for name, label in (("link", "Add a prerequisite"), ("unlink", "Remove a prerequisite")):
         p = edit(name, label)
-        p.add_argument("requires", help="какая задача должна завершиться первой")
+        p.add_argument("requires", help="key of the task that must finish first")
         p.add_argument("--reason")
-    p = edit("publish", "Сохранить неизменяемую версию артефакта")
-    p.add_argument("file", nargs="?", type=Path, default=None, help="импортировать файл до 16 МиБ")
-    p.add_argument("--text", help="вместо файла передать текст UTF-8")
-    p.add_argument("--name", help="имя без пути, по умолчанию имя файла")
+    p = edit("publish", "Save an immutable artifact revision")
+    p.add_argument("file", nargs="?", type=Path, default=None, help="import a file up to 16 MiB")
+    p.add_argument("--text", help="provide UTF-8 text instead of a file")
+    p.add_argument("--name", help="artifact name without a path (defaults to the file name)")
     p.add_argument("--media-type")
-    p.add_argument("--expected-revision", type=int, help="предыдущая редакция, по умолчанию 0")
-    p = command("artifacts", "Версии материалов проекта или задачи")
+    p.add_argument("--expected-revision", type=int, help="current artifact revision (default 0 for a new artifact)")
+    p = command("artifacts", "List artifact revisions for a project or task")
     p.add_argument("key", nargs="?")
     p.add_argument("--name")
     p.add_argument("--latest", action="store_true")
     page(p)
-    p = command("read", "Прочитать точную версию материала")
+    p = command("read", "Read a specific artifact revision")
     p.add_argument("id")
-    p.add_argument("--out", type=Path, help="выгрузить все байты в новый файл")
+    p.add_argument("--out", type=Path, help="save the entire artifact to a new file")
     page(p)
-    for name, label in (("done", "Сдать результат"), ("handoff", "Передать работу другому агенту"),
-                        ("review", "Отправить результат на проверку")):
+    for name, label in (("done", "Report a result and complete the task"),
+                        ("handoff", "Hand off work to another agent"),
+                        ("review", "Submit a result for review")):
         p = edit(name, label)
         p.add_argument("--summary", required=True)
         p.add_argument("--verification", required=True)
@@ -147,24 +149,25 @@ def arguments(argv):
         if name != "done":
             p.add_argument("--to", dest="to_agent", required=name == "handoff")
         g = p.add_mutually_exclusive_group()
-        g.add_argument("--artifact", dest="artifact_ids", action="append", help="ID версии, можно повторить")
+        g.add_argument("--artifact", dest="artifact_ids", action="append",
+                       help="artifact revision ID (repeat for multiple revisions)")
         g.add_argument("--no-artifacts", dest="artifact_ids", action="store_const", const=[])
-    for name, label in (("release", "Вернуть свою задачу в очередь"),
-                        ("recover", "Оператору вернуть назначение остановившегося агента"),
-                        ("reopen", "Открыть завершённую задачу повторно")):
+    for name, label in (("release", "Return your task to the queue"),
+                        ("recover", "Requeue a task if its agent stopped (operator only)"),
+                        ("reopen", "Reopen a completed task")):
         edit(name, label).add_argument("--reason", required=True)
-    edit("archive", "Убрать задачу или проект в архив")
-    edit("restore", "Вернуть задачу или проект из архива")
-    p = command("comment", "Добавить запись к задаче")
+    edit("archive", "Archive a task or project")
+    edit("restore", "Restore an archived task or project")
+    p = command("comment", "Add a comment to a task")
     p.add_argument("key")
     p.add_argument("text")
-    p = command("log", "События проекта или задачи")
+    p = command("log", "Show project or task events")
     p.add_argument("target", nargs="?")
     p.add_argument("--after", type=int)
     p.add_argument("--before", type=int)
     p.add_argument("--limit", type=int)
-    command("backup", "Снимок проекта вместе с материалами").add_argument("destination")
-    p = command("board", "Локальное наблюдение на 127.0.0.1")
+    command("backup", "Back up a project and its artifacts").add_argument("destination")
+    p = command("board", "Start the local board on 127.0.0.1")
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--open", dest="open_browser", action="store_true")
     if not (argv if argv is not None else sys.argv[1:]):
@@ -177,34 +180,35 @@ def select(catalog, *, pin, project, path, actor, area_id):
     if project:
         project = identifier(project)
         if pin and project != pin:
-            raise TrackerError("wrong_project", "Команда выходит за границы выбранного проекта.")
+            raise TrackerError("wrong_project", "This command targets a different project.")
     scope = pin or project
     if path is not None:
         path = Path(path).expanduser()
         if not path.is_file():
-            raise TrackerError("not_found", "Ожидается существующий файл проекта.")
+            raise TrackerError("not_found", "Specify an existing project database file.")
         tracker = Tracker(path, actor, project=scope, create=False)
         if area_id is not None and area_id != tracker.area_id:
-            raise TrackerError("wrong_project", "Файл относится к другой области. Проверьте привязку.")
+            raise TrackerError("wrong_project", "This file belongs to another workspace. Check the binding.")
         if tracker.project:
             return tracker
     else:
         scope = scope or catalog.list(os.getcwd())["matched_project"]
         if scope:
             return catalog.open(scope, actor)
-    raise TrackerError("unbound", "Выполните tasks projects, затем укажите --project KEY. Для нового проекта выполните tasks init KEY Название.")
+    raise TrackerError("unbound", "Run tasks projects, then specify --project KEY. "
+                                  "To create a project, run tasks init KEY NAME.")
 
 
 def publish(db, file=None, text=None, **args):
     if (file is None) == (text is None):
-        invalid("Передайте файл или --text.")
+        invalid("Provide either a file or --text.")
     if file is None:
         if "name" not in args:
-            invalid("Для текста укажите --name.")
+            invalid("Specify --name when using --text.")
         return db.publish_artifact(text=text, **args)
     file = file.expanduser()
     if not file.is_file():
-        invalid("Укажите обычный файл.")
+        invalid("Specify a regular file.")
     with file.open("rb") as source:
         data = source.read(MAX_BYTES + 1)
     args.setdefault("name", file.name)
@@ -216,13 +220,13 @@ def read(db, id, out=None, **args):
     if out is None:
         return db.get_artifact(id, **args)
     if args:
-        invalid("При выгрузке в файл смещение и лимит не применяются.")
+        invalid("Cannot use --offset or --limit with --out.")
     metadata, data = db.artifact_bytes(id)
     path = out.expanduser().absolute()
     try:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
     except FileExistsError:
-        raise TrackerError("conflict", "Для выгрузки укажите новый файл.")
+        raise TrackerError("conflict", "Choose a new file for the export.")
     with os.fdopen(fd, "wb") as target:
         target.write(data)
     return {**metadata, "path": str(path)}
@@ -231,7 +235,7 @@ def read(db, id, out=None, **args):
 def execute(cmd, args):
     actor = args.pop("actor", os.environ.get("LOCAL_TASKS_ACTOR"))
     if actor is not None:
-        actor = string(actor, "Агент", 80)
+        actor = string(actor, "Agent name", 80)
     root = args.pop("root", None)
     catalog = Catalog(root if root is not None else default_root())
     path = args.pop("db", os.environ.get("LOCAL_TASKS_DB") if root is None else None)
@@ -240,15 +244,15 @@ def execute(cmd, args):
         pin = identifier(pin)
     catalog_id = args.pop("catalog_id", None)
     if catalog_id is not None and (cmd != "init" or root is None):
-        invalid("Используйте --catalog-id только при создании проекта с --root.")
+        invalid("Use --catalog-id only with init and --root.")
     area_id = args.pop("area_id", None)
     if area_id is not None and path is None:
-        invalid("Для --area-id укажите --db.")
+        invalid("Use --area-id with --db.")
     if path is not None and root is not None:
-        invalid("Укажите --root или --db.")
+        invalid("Specify either --root or --db.")
     if cmd == "office" and args.pop("demo", False):
         if pin or path is not None or args.get("project") or root is not None:
-            invalid("Для демо не указывайте проект, каталог или файл базы.")
+            invalid("Omit the project, catalog and database file when using --demo.")
         from tempfile import TemporaryDirectory
         from .demo import example
         from .office import snapshot
@@ -256,7 +260,7 @@ def execute(cmd, args):
             return snapshot(example(Path(temp)))
     if cmd in ("migrate", "init"):
         if pin or path is not None:
-            invalid("Создание проектов и перенос доступны в каталоге без --project и --db.")
+            invalid("Run init or migrate from the catalog without --project or --db.")
         if cmd == "migrate":
             return catalog.migrate(args.get("source", catalog.root / "tasks.sqlite3"))
         return catalog.create(**args, actor=actor, catalog_id=catalog_id)
@@ -275,9 +279,9 @@ def execute(cmd, args):
         cmd = "edit" if "-" in args["key"] else "project"
     if cmd == "project":
         if path is not None:
-            invalid("Изменение привязок доступно через каталог.")
+            invalid("Use the project catalog to change directory bindings.")
         if pin and identifier(args["key"]) != pin:
-            raise TrackerError("wrong_project", "Команда выходит за границы выбранного проекта.")
+            raise TrackerError("wrong_project", "This command targets a different project.")
         return catalog.update(**args, actor=actor)
     project = args.pop("project", None)
     if "key" in args:

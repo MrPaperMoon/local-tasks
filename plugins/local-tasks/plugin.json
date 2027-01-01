@@ -2,16 +2,16 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "local-tasks",
   "version": "0.2.0",
-  "description": "Изолированная очередь, артефакты, зависимости и история агентов в каждом проекте.",
+  "description": "A local task tracker for agents with a separate queue, dependency graph, artifact store, and history for each project.",
   "extensions": {
     "com.openai": {
       "interface": {
-        "displayName": "Локальные задачи",
-        "shortDescription": "Рабочая область агентов",
-        "longDescription": "Агенты берут готовую работу, читают отчёты предшественников и передают результаты с точными версиями артефактов. Каждый сеанс MCP видит один локальный проект.",
+        "displayName": "Local Tasks",
+        "shortDescription": "Local task tracking for agents",
+        "longDescription": "Claim available tasks, read reports from earlier steps, and hand off exact file revisions. Each MCP session works in one local project.",
         "category": "Productivity",
         "capabilities": [],
-        "defaultPrompt": "Покажи, какую работу я могу продолжить в текущем проекте и что её блокирует.",
+        "defaultPrompt": "Show the tasks I can resume or claim in this project and explain what is blocked.",
         "logo": "./assets/board.svg",
         "composerIcon": "./assets/board.svg"
       }

@@ -1,6 +1,6 @@
 {
   "name": "local-tasks-dev",
-  "interface": { "displayName": "Локальные плагины" },
+  "interface": { "displayName": "Local plugins" },
   "plugins": [
     {
       "name": "local-tasks",

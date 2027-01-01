@@ -13,14 +13,14 @@ def regular_file(path):
     except FileNotFoundError:
         return None
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-        raise TrackerError("storage", "Ожидается обычный файл без ссылок.")
+        raise TrackerError("storage", "Use a regular file without hard links or symbolic links.")
     return info
 
 
 def database_file(path):
     info = regular_file(path)
     if info is None:
-        raise TrackerError("not_found", "Файл базы данных не найден.")
+        raise TrackerError("not_found", "Database file not found.")
     for suffix in ("-journal", "-wal", "-shm"):
         regular_file(path.with_name(path.name + suffix))
     return info

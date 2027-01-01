@@ -68,53 +68,53 @@ def now():
 
 def string(value, label, maximum, *, empty=False, multiline=False):
     if not isinstance(value, str):
-        invalid(f"{label} должно быть строкой.")
+        invalid(f"{label} must be a string.")
     value = value.strip()
     if not value and not empty:
-        invalid(f"Заполните поле «{label}».")
+        invalid(f"{label} is required.")
     if len(value) > maximum:
-        invalid(f"Поле «{label}» допускает до {maximum} символов.")
+        invalid(f"{label} cannot exceed {maximum} characters.")
     if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]", value):
-        invalid(f"Недопустимый символ в поле «{label}».")
+        invalid(f"{label} contains an invalid character.")
     if not multiline and re.search(r"[\t\r\n]", value):
-        invalid(f"Поле «{label}» должно занимать одну строку.")
+        invalid(f"{label} must fit on one line.")
     return value
 
 
 def identifier(value, *, task=False):
-    key = string(value, "Ключ", 32)
+    key = string(value, "Key", 32)
     if not key.isascii() or not re.fullmatch(TASK_PATTERN if task else PROJECT_PATTERN, key.upper()):
-        invalid("Укажите ключ задачи, например WEB-1." if task else
-                "Ключ проекта — до 12 латинских букв или цифр. Начните с буквы.")
+        invalid("Enter a task key such as WEB-1." if task else
+                "Use up to 12 ASCII letters or digits for the project key. Start with a letter.")
     return key.upper()
 
 
 def integer(value, name, minimum=1, maximum=2**63-1):
     if type(value) is not int or not minimum <= value <= maximum:
-        invalid(f"{name} должно быть целым числом от {minimum} до {maximum}.")
+        invalid(f"{name} must be an integer from {minimum} to {maximum}.")
     return value
 
 
 def boolean(value):
     if type(value) is not bool:
-        invalid("Ожидается true или false.")
+        invalid("Expected true or false.")
     return value
 
 
 def choice(value, options):
     if value not in options:
-        invalid("Допустимые значения — " + ", ".join(options) + ".")
+        invalid("Choose one of " + ", ".join(options) + ".")
     return value
 
 
 def tags_list(values):
     if not isinstance(values, list) or len(values) > 20:
-        invalid("Передайте список из 0–20 меток.")
+        invalid("Provide a list of up to 20 tags.")
     tags, seen = [], set()
     for tag in values:
-        tag = string(tag, "Метка", 32)
+        tag = string(tag, "Tag", 32)
         if "," in tag:
-            invalid("Метка не должна содержать запятую.")
+            invalid("Tags cannot contain commas.")
         if tag.casefold() not in seen:
             tags.append(tag)
             seen.add(tag.casefold())
@@ -129,31 +129,31 @@ def due_date(value):
             return value
     except (TypeError, ValueError):
         pass
-    invalid("Проверьте дату. Используйте формат ГГГГ-ММ-ДД.")
+    invalid("Enter a valid date in YYYY-MM-DD format.")
 
 
 def directory_path(value):
-    value = string(value, "Папка", 4096, empty=True)
+    value = string(value, "Directory", 4096, empty=True)
     if not value:
         return None
     if not os.path.isabs(value):
-        invalid("Укажите абсолютный путь к папке проекта.")
+        invalid("Specify the absolute path to the project directory.")
     # Matching is lexical. No filesystem access is needed to bind a project.
     return os.path.normpath(value)
 
 
 PROJECT_FIELDS = {
-    "name": lambda v: string(v, "Название проекта", 80),
+    "name": lambda v: string(v, "Project name", 80),
     "directory": directory_path,
     "color": lambda v: choice(v, COLORS),
     "archived": boolean,
 }
 TASK_FIELDS = {
-    "title": lambda v: string(v, "Название задачи", 240),
-    "description": lambda v: string(v, "Описание", 32000, empty=True, multiline=True),
+    "title": lambda v: string(v, "Task title", 240),
+    "description": lambda v: string(v, "Description", 32000, empty=True, multiline=True),
     "status": lambda v: choice(v, STATUSES),
     "priority": lambda v: choice(v, PRIORITIES),
-    "assignee": lambda v: string(v, "Исполнитель", 80, empty=True),
+    "assignee": lambda v: string(v, "Assignee", 80, empty=True),
     "tags": tags_list,
     "due": due_date,
     "archived": boolean,
@@ -163,7 +163,7 @@ TASK_FIELDS = {
 def validate(fields, allowed):
     extra = fields.keys() - allowed.keys()
     if extra:
-        invalid("Неизвестные поля — " + ", ".join(sorted(extra)))
+        invalid("Remove " + ", ".join(sorted(extra)) + " from the request.")
     return {name: allowed[name](value) for name, value in fields.items()}
 
 

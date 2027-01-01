@@ -38,7 +38,7 @@ def _directory(path, create=False):
             pass  # Another process may have just created it.
         info = path.lstat()
     if not stat.S_ISDIR(info.st_mode):
-        raise TrackerError("storage", "Ожидается обычная папка без символических ссылок.")
+        raise TrackerError("storage", "Use a directory that is not a symbolic link.")
     return True
 
 
@@ -80,26 +80,26 @@ def _lock(folder, write):
 def _snapshot(path, version):
     with inspect_database(path) as (db, current):
         if current != version:
-            raise TrackerError("storage", f"Ожидается база данных версии {version}.")
+            raise TrackerError("storage", f"Expected database schema version {version}.")
         names = {row[0] for row in db.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*'")}
         if ((version == 1 and names != _COLUMNS.keys()) or
                 (version == 2 and not V2_TABLES <= names)):
-            raise TrackerError("storage", "Неизвестная схема базы данных.")
+            raise TrackerError("storage", "Unrecognized database schema.")
         yield db
 
 
 def _legacy_projects(db):
     for table, columns in _COLUMNS.items():
         if [r["name"] for r in db.execute(f"PRAGMA table_info({table})")] != columns.split(","):
-            raise TrackerError("storage", "Неизвестные поля исходной базы данных.")
+            raise TrackerError("storage", "The source database has unexpected columns.")
 
     projects = {}
     for row in db.execute(f"SELECT {_COLUMNS['projects']} FROM projects ORDER BY key"):
         key, directory = row["key"], row["directory"]
         if (identifier(key) != key or key in projects or
                 (directory and directory_path(directory) != directory)):
-            raise TrackerError("storage", "Некорректный проект в исходной базе данных.")
+            raise TrackerError("storage", "The source database contains an invalid project.")
         projects[key] = directory
 
     invalid_task = db.execute("""
@@ -114,7 +114,7 @@ def _legacy_projects(db):
         WHERE p.key IS NULL OR (e.task IS NOT NULL AND t.key IS NULL) LIMIT 1
     """).fetchone()
     if invalid_task or invalid_event:
-        raise TrackerError("storage", "Нарушены связи проектов, задач или событий в исходной базе.")
+        raise TrackerError("storage", "The source database has broken project, task or event references.")
     return projects
 
 
@@ -125,7 +125,7 @@ def _legacy_rows(db, table, key):
     for row in rows:
         number = row["id"] if table == "events" else row["version"]
         if type(number) is not int or number < 1:
-            raise TrackerError("storage", "Некорректная версия или номер события в исходной базе.")
+            raise TrackerError("storage", "The source database contains an invalid version or event ID.")
         try:
             if table == "tasks":
                 tags = json.loads(row["tags"])
@@ -134,7 +134,7 @@ def _legacy_rows(db, table, key):
             elif table == "events" and not isinstance(json.loads(row["data"]), dict):
                 raise ValueError
         except (ValueError, TypeError, RecursionError) as exc:
-            raise TrackerError("storage", "Повреждены метки или данные события.") from exc
+            raise TrackerError("storage", "Invalid tags or event data.") from exc
         yield row  # Keep the original JSON text, including its exact formatting.
 
 
@@ -150,7 +150,7 @@ class Catalog:
 
     def _check_catalog(self, expected):
         if expected is not None and expected != self.identity():
-            raise TrackerError("scope_changed", "Хранилище изменилось. Откройте каталог заново.")
+            raise TrackerError("scope_changed", "The storage location changed. Reopen the project catalog.")
 
     @contextmanager
     def _locked(self, *, write=False, create=False):
@@ -161,16 +161,16 @@ class Catalog:
             with _lock(self.projects, write):
                 yield True
         except (OSError, sqlite3.Error) as exc:
-            raise TrackerError("storage", "Не удалось прочитать или сохранить проект.") from exc
+            raise TrackerError("storage", "Could not read or save the project.") from exc
 
     def _metadata(self, key):
         folder = self.projects / key
         if not _directory(folder):
-            raise TrackerError("not_found", f"Проект {key} не найден.")
+            raise TrackerError("not_found", f"Project {key} not found.")
         with _snapshot(folder / _FILENAME, 2) as db:
             rows = db.execute(f"SELECT {_COLUMNS['projects']} FROM projects LIMIT 2").fetchall()
             if len(rows) != 1 or rows[0]["key"] != key:
-                raise TrackerError("wrong_project", f"База не соответствует проекту {key}.")
+                raise TrackerError("wrong_project", f"This database does not belong to project {key}.")
             return record(rows[0])
 
     def _all(self):
@@ -206,11 +206,11 @@ class Catalog:
         paths = set(bound)
         if len(paths) != len(bound) or any(
                 p["directory"] in paths and p["key"] != exclude for p in self._all()):
-            raise TrackerError("conflict", "К этой папке уже привязан проект.")
+            raise TrackerError("conflict", "This directory is already linked to a project.")
 
     def _check_key(self, key):
         if _directory(self.projects / key):
-            raise TrackerError("conflict", f"Проект {key} уже существует.")
+            raise TrackerError("conflict", f"Project {key} already exists.")
 
     @contextmanager
     def _stage(self, projects):

@@ -45,7 +45,7 @@ class Session:
                 client = info.get("name") if isinstance(info, dict) else None
                 name = client if isinstance(client, str) and client.isprintable() else "agent"
                 self.actor = f"{name[:60]}-{secrets.token_hex(3)}"
-            self.tracker.actor = string(self.actor, "Агент", 80)
+            self.tracker.actor = string(self.actor, "Agent name", 80)
             result = {"protocolVersion": self.version,
                       "capabilities": {"tools": {"listChanged": False}},
                       "serverInfo": {"name": "local-tasks", "version": __version__},
@@ -71,7 +71,7 @@ class Session:
             except TrackerError as exc:
                 data, error = {"error": exc.as_dict()}, True
             except (OSError, sqlite3.Error):
-                data, error = {"error": {"code": "storage", "message": "Не удалось открыть или изменить базу."}}, True
+                data, error = {"error": {"code": "storage", "message": "Could not read or write the database."}}, True
             result = {"content": [{"type": "text", "text": encode(data)}], "isError": error}
             if self.version in VERSIONS[:2]:
                 result["structuredContent"] = data

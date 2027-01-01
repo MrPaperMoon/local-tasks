@@ -1,169 +1,178 @@
-# Справочник по локальным задачам
+# Local Tasks guide
 
-[Обзор и быстрый старт](../README.md) · [Правила работы агентов](agent-workflow.md) · [Инструкция MCP](../plugins/local-tasks/skills/tasks/SKILL.md)
+[Overview and quick start](../README.md) · [Workflow guarantees](agent-workflow.md) · [MCP instructions](../plugins/local-tasks/skills/tasks/SKILL.md)
 
-Один проект занимает один файл SQLite. В нём находятся очередь, граф зависимостей, версии файлов и журнал. Агент получает всё для продолжения работы одним вызовом `claim_task` или `get_context`. Локальная доска показывает состояние той же области.
+Each project keeps its queue, dependency graph, file revisions, and history in one SQLite database. Agents use `claim_task` to start work or `get_context` to resume it. Both return the reports and file IDs needed for the next step. The local board reads the same data.
 
-Команды запускайте из корня репозитория. Нужен Python 3.9+ со стандартным модулем SQLite. Для Windows замените в примерах `./tasks` на `python tasks`. Все зависимости движка входят в стандартную библиотеку Python.
+Run the examples from the repository root with Python 3.9+ and SQLite. All runtime dependencies are in the Python standard library. On Windows, replace `./tasks` with `python tasks`.
 
-## Два агента, один результат
+## Two agents, one result
 
-Примеры с `APP` выполняются по порядку. Если проект с таким ключом уже есть, запустите примеры в отдельном хранилище. Откройте Bash или Zsh в корне репозитория и выполните `export LOCAL_TASKS_HOME="$(mktemp -d)"`. Переменная действует в этом терминале, а данные останутся во временной папке.
+The examples in this guide build on each other and assume a fresh `APP` project. If you already ran the README example, open a new Bash or Zsh session in the repository root and run `export LOCAL_TASKS_HOME="$(mktemp -d)"`. Commands in that shell will use a separate temporary directory.
 
 ```sh
-./tasks init APP "Пример"
-./tasks add APP "Подготовить контракт"
-./tasks add APP "Реализовать клиент" --depends-on APP-1
+./tasks init APP "Example"
+./tasks add APP "Define the API contract"
+./tasks add APP "Build the client" --depends-on APP-1
 ./tasks workspace APP --actor analyst
 ./tasks next APP --actor analyst
 ./tasks publish APP-1 --version 2 --actor analyst --name api.json --text '{"v":1}'
-./tasks done APP-1 --version 2 --actor analyst --summary "Контракт готов" --verification "JSON прочитан"
+./tasks done APP-1 --version 2 --actor analyst --summary "Contract ready" --verification "Parsed the JSON"
 ./tasks next APP --actor developer --pretty
 ```
 
-Сначала `APP-2` заблокирована. Последняя команда возвращает её с отчётом `APP-1` и ID версии в `inputs[0].report.artifacts[0].id`. Для чтения используйте `./tasks read <ID> --project APP`. Номера и версии в примере даны для нового проекта. В своих скриптах подставляйте поля `key` и `version` из ответа. `./tasks --help` показывает все команды. Результаты печатаются в JSON, ошибки идут в stderr и дают ненулевой код возврата.
+At first, `APP-1` blocks `APP-2`. Once the analyst finishes, the last command claims `APP-2` for the developer. The response includes the analyst’s report and a revision ID at `inputs[0].report.artifacts[0].id`. Pass that ID to `./tasks read <ID> --project APP`.
 
-## MCP из локальной папки
+Use the returned `key` and `version` in scripts. Run `./tasks --help` to list the commands. Data commands print JSON to stdout. Failures write to stderr and return a nonzero exit code.
+
+## Run MCP from the local directory
 
 ```sh
 ./tasks config APP --actor developer
 ./tasks mcp APP --actor developer
 ```
 
-Первая команда печатает конфигурацию клиента. Вторая запускает процесс MCP по stdio и ждёт JSON-RPC на стандартном вводе. Если вы проверяете команды вручную, остановите процесс сочетанием Ctrl+C перед следующим примером. Для нескольких исполнителей используйте разные устойчивые имена. Без явного имени сервер присваивает отдельное имя на сеанс. Конфигурация клиента автоматически не меняется.
+The first command prints launch settings for your MCP client. It leaves the client’s configuration intact. The second runs the server over stdio and waits for JSON-RPC input. If you run the server by hand, press Ctrl+C before continuing with the examples.
 
-Начните с `workspace`. Для своей активной задачи используйте `get_context`, для новой — `claim_task`. Точный порядок работы описан в [инструкции агента](../plugins/local-tasks/skills/tasks/SKILL.md). [Проверяемые сценарии](agent-workflow.md) описывают очереди, изоляцию и защиту от конфликтов.
+Give each agent a distinct, stable name. Without one, the server generates a name for the session. Start with `workspace`. Use `get_context` for work you already own and `claim_task` to start a new task. See the [agent instructions](../plugins/local-tasks/skills/tasks/SKILL.md) for the full sequence and the [workflow guarantees](agent-workflow.md) for the behavior under contention.
 
-## Как задать область
+## Select a project
 
-По умолчанию в рабочей копии хранилище находится в `.data/projects/<KEY>/tasks.sqlite3`. В отдельно распакованном плагине путь по умолчанию — `~/.local-tasks/projects/<KEY>/tasks.sqlite3`. Ключ начинается с латинской буквы и содержит до 12 латинских букв и цифр. Ключ задачи начинается с ключа проекта, например `APP-1`.
+In a checkout, the default database is `.data/projects/<KEY>/tasks.sqlite3`. In an unpacked plugin, the default is `~/.local-tasks/projects/<KEY>/tasks.sqlite3`. A project key starts with an ASCII letter and contains up to 12 ASCII letters and digits in total. Task keys include the project key, as in `APP-1`.
 
-| Операция | Команда |
+| Operation | Command |
 | --- | --- |
-| Создать проект и связать его с текущей папкой | `./tasks init DEV "Разработка" --dir .` |
-| Посмотреть каталог и ближайшую привязку | `./tasks projects` |
-| Привязать другой каталог | `./tasks project DEV --version 1 --dir /absolute/path` |
-| Выбрать другое хранилище | `./tasks --root /absolute/storage projects` |
-| Запустить доску только одного проекта | `./tasks board --project DEV` |
-| Найти незавершённые зависимости | `./tasks list DEV --blocked` |
-| Прочитать журнал в порядке записи | `./tasks log DEV --after 0 --limit 50` |
-| Показать работу агента | `./tasks workspace DEV --actor builder` |
-| Получить контекст задачи | `./tasks context DEV-1` |
+| Create a project and bind it to the current directory | `./tasks init DEV "Development" --dir .` |
+| List projects and find the closest binding | `./tasks projects` |
+| Bind another directory | `./tasks project DEV --version 1 --dir /absolute/path` |
+| Use a different storage root | `./tasks --root /absolute/storage projects` |
+| Serve a single project | `./tasks board --project DEV` |
+| Find tasks with unfinished prerequisites | `./tasks list DEV --blocked` |
+| Read history in insertion order | `./tasks log DEV --after 0 --limit 50` |
+| See an agent’s assignments and queue | `./tasks workspace DEV --actor builder` |
+| Get the context of a task | `./tasks context DEV-1` |
 
-Для запуска без аргументов проекта задайте `LOCAL_TASKS_PROJECT` или привяжите каталог. Из нескольких вложенных привязок выбирается ближайшая активная. Команды с ключом задачи могут определить проект по ключу. Явно выбранная область ограничивает вызов. При несовпадении ключей он завершается ошибкой. Привязка не сканирует и не меняет файлы рабочего каталога.
+Set `LOCAL_TASKS_PROJECT` or bind a directory to omit the project argument. For nested bindings, the closest active directory wins. A command with a task key can infer the project from the key. If you explicitly select a project, the engine rejects keys that belong elsewhere. A directory binding leaves the files in that directory alone.
 
-- `LOCAL_TASKS_HOME` задаёт каталог хранилищ. `LOCAL_TASKS_ACTOR` задаёт имя исполнителя.
-- `--db` или `LOCAL_TASKS_DB` позволяют открыть готовую копию одного проекта. `config` закрепляет абсолютный путь, ключ и внутренний идентификатор области. Команды с доски используют ту же привязку. При подмене файла другой областью со знакомым ключом запрос отклоняется. Без указания области и без привязки `mcp` завершится с ошибкой `unbound`.
-- Для запуска непосредственно через `plugins/local-tasks/mcp.json` задайте `LOCAL_TASKS_PROJECT` и при необходимости `LOCAL_TASKS_HOME` в окружении процесса. Если клиент не позволяет задавать окружение, используйте конфигурацию из `./tasks config KEY --actor NAME`. Отдельная установка не нужна.
-- Каталог, создание проектов, перенос, резервное копирование и принудительный возврат назначений доступны локальному оператору. Инструменты MCP не принимают имя от лица другого агента, путь к файлу или команду переключения проекта.
-- Изоляция действует на уровне данных и интерфейса. Движок рассчитан на доверенные локальные процессы. Пользователь ОС с доступом к файлам или командной строке может сам выбрать базу и имя. При работе с недоверенными исполнителями ограничивайте им доступ к каталогам и запуску программ средствами ОС. Обычный текст комментария может упоминать произвольное имя, но такая запись не создаёт связь.
+- `LOCAL_TASKS_HOME` sets the storage root. `LOCAL_TASKS_ACTOR` sets the agent name.
+- Use `--db` or `LOCAL_TASKS_DB` to open an existing single-project database. The output of `config` pins the absolute path, project key, and internal workspace ID. Commands copied from the board use the same checks. Replacing the database with another workspace that uses the same key invalidates the binding. Without a project or a binding, `mcp` returns `unbound`.
+- To use `plugins/local-tasks/mcp.json` directly, supply `LOCAL_TASKS_PROJECT` and, if needed, `LOCAL_TASKS_HOME` in the process environment. If the client cannot set environment variables, use the output of `./tasks config KEY --actor NAME`. No installation is required.
+- The local operator manages the catalog, project creation, migration, backups, and forced recovery. MCP tools offer no project switch, actor override, or local path for file imports.
+- The engine assumes trusted local processes. A user with file or CLI access can choose a database and an agent name. Use OS permissions to restrict untrusted processes. A task can mention another project in plain text, but that mention creates no link.
 
-## Работа агентов
+## Agent workflow
 
-### Как выбрать задачу
+### Choose a task
 
-Вызов `workspace` возвращает три списка.
+`workspace` returns three lists in a single snapshot.
 
-| Поле | Что в нём |
+| Field | Meaning |
 | --- | --- |
-| `active` | Назначенные агенту задачи в работе или на проверке. Продолжайте их через `get_context`. |
-| `ready` | Доступные этому агенту задачи. Для назначения вызовите `claim_task`. |
-| `blocked` | Ожидающие задачи. В `blocked[].blocked_by` перечислены ключи незавершённых задач. |
+| `active` | Your work in progress or in review. Resume it with `get_context`. |
+| `ready` | Work available to you. A successful `claim_task` gives you ownership. |
+| `blocked` | Waiting tasks. Each `blocked_by` list identifies the unfinished prerequisites. |
 
-По умолчанию в каждой группе до 15 элементов. Для более длинных списков служит `list_tasks` с пагинацией. `claim_task` без ключа сначала ищет назначенную этому агенту задачу, затем свободную. В обеих группах учитываются приоритет, срок и номер. Проверка и назначение происходят в одной транзакции. Два процесса не могут одновременно забрать одну задачу.
+Each list defaults to 15 items. Use `list_tasks` with pagination for longer lists. Its `ready` filter includes tasks reserved for other agents. Use `workspace.ready` for your own queue.
 
-Задача проходит от `todo` через `in_progress` к `done`. Между работой и завершением возможен этап `review`. Зависимая задача становится доступной только после завершения всех входных задач.
+Without a key, `claim_task` first looks for work reserved for the caller, then for unassigned work. Within each group it sorts by priority, due date, and task number. The eligibility check and assignment share a transaction, so two agents cannot both claim the same task.
 
-Если `APP-3` уже создана и у неё версия 1, команда `./tasks link APP-3 APP-1 --version 1` добавит зависимость от `APP-1`. Это отдельный пример. В основном сценарии `APP-3` появится позже. Движок отклоняет циклы, в том числе зависимость от самой себя. Для удаления связи через `unlink` нужна текущая версия зависимой задачи.
+Tasks move from `todo` to `in_progress` to `done`, with an optional `review` step. A task stays blocked until every prerequisite is done.
 
-### Передача и проверка
+For example, if `APP-3` already exists at version 1, `./tasks link APP-3 APP-1 --version 1` makes it wait for `APP-1`. Skip this command in the running example, which creates `APP-3` later. The engine rejects cycles, including self-links. To remove a dependency, use `unlink` with the current version of the dependent task.
 
-Этот пример продолжает [первый сценарий](#два-агента-один-результат). После `next` задачей `APP-2` владеет `developer`, её версия равна 2.
+### Hand off work or request a review
+
+Continue from [Two agents, one result](#two-agents-one-result). The developer claimed `APP-2`, bringing it to version 2.
 
 ```sh
 ./tasks handoff APP-2 --actor developer --version 2 \
-  --to tester --summary "Клиент собран" --verification "Импорт успешен" \
-  --next-step "Проверить обработку пустого ответа"
+  --to tester --summary "Built the client" --verification "Imported the client successfully" \
+  --next-step "Check how the client handles an empty response"
 ./tasks next APP --actor tester --pretty
 ./tasks done APP-2 --actor tester --version 4 \
-  --summary "Пустой ответ обработан" --verification "Тест пройден"
+  --summary "Handled an empty response" --verification "The regression test passed"
 ./tasks log APP-2 --after 0
 ```
 
-При `handoff` задача резервируется за получателем. Он должен взять её сам. Пока `awaiting_handoff` истинно, нельзя изменить связи переданной задачи или вернуть на доработку использованный результат. Первичное назначение свободной задачи ещё не фиксирует входы. При `review` с `--to` задача сразу появляется в `active` у проверяющего.
+In MCP, set `outcome="handoff"` or `outcome="review"` on `report_task`. If you omit `outcome`, the engine defaults to `done`.
 
-### Если агент остановился
+A `handoff` reserves the task for the recipient, who must claim it. While `awaiting_handoff` is true, the engine protects the task’s dependencies and prevents anyone from reopening the inputs it used. An initial reservation on an unclaimed task does not yet lock its inputs. A `review` with `--to` puts the task directly in the reviewer’s `active` list.
 
-С прежним именем вызовите `workspace`, затем `get_context`. В контексте есть три последние заметки и последний отчёт, даже если он уже не помещается на первой странице истории. Файлы из отчёта остаются доступными по ID независимо от новых черновиков.
+### Recover interrupted work
 
-- Исполнитель может освободить свою задачу через `release`.
-- Если `tester` остановился после `next`, но до `done`, оператор может выполнить `./tasks recover APP-2 --version 4 --reason "Процесс остановлен"`. Это альтернативный исход примера. После успешного `done` задача уже завершена и имеет версию 5.
-- Событие возврата сохраняет причину и прежнее назначение. В контексте `last_return` хранится отдельно от содержательного отчёта `last_report`.
+Reconnect with the same agent name and call `workspace`, then `get_context`. The context includes the three most recent notes and the last report, even if many comments have pushed the report off the first page of history. The report’s revision IDs still work after someone publishes a newer draft.
 
-### Версии и события
+- An agent can use `release` to give up its assignment.
+- If `tester` stops after `next` and before `done`, the operator can run `./tasks recover APP-2 --version 4 --reason "Process stopped"`. This is an alternative ending to the example. After `done` succeeds, the task is already at version 5.
+- The return event records the reason and previous assignment. The context keeps `last_return` separate from the work report in `last_report`.
 
-Для `edit`, `link`, `unlink`, `publish`, отчётов и возвратов нужна текущая `version`. Создание, назначение через `claim` или `next` и добавление комментария её не требуют. При `conflict` прочитайте контекст ещё раз. Комментарии и публикации имеют собственные события и не меняют версию полей задачи.
+### Versions and events
 
-`list_events(after=…)` читает по возрастанию ID, `before` выбирает более старые записи в обратном порядке. Храните отдельный курсор для каждой области. ID могут идти с пропусками после переноса.
+Supply the current task `version` for `edit`, `link`, `unlink`, `publish`, reports, and returns. Creation, `claim`, `next`, and comments do not require a version. On `conflict`, read the context again. Comments and artifact publications create events and leave the task version unchanged.
 
-### Когда результат защищён от повторного открытия
+`list_events(after=…)` returns events in ascending ID order. Use `before` for older entries in reverse order. Keep a cursor per workspace and advance it after processing each event. Migrated event IDs can have gaps.
 
-После примера с `tester` попробуйте `./tasks reopen APP-1 --version 3 --reason "Требуется новое поле"`. Движок отклонит запрос с кодом `dependency_in_use` и укажет `APP-2` в списке `dependents`. Эта задача уже использовала контракт. Обе задачи останутся завершёнными. Для нового требования можно создать отдельную задачу.
+### When can a result be reopened?
 
-В общем случае любой агент проекта может вернуть завершённый результат на доработку, указав текущую версию и причину. Пока зависимая задача в работе, передана, проверяется или завершена, результат защищён. После успешного возврата агент увидит причину в `last_return` и прошлый отчёт в `last_report`.
+After the tester finishes, try `./tasks reopen APP-1 --version 3 --reason "A new field is required"`. The engine returns `dependency_in_use` with `APP-2` in `dependents` because the client already used the contract. Both tasks stay complete. You can create a separate task for the new requirement.
 
-Если проект в архиве, `workspace` возвращает `archived: true` и пустые списки работы. В контексте задачи свойство `project_archived` тоже истинно. Начать работу в таком проекте нельзя.
+Any agent in the project can reopen a completed task with its current version and a reason, provided no dependent is active, awaiting handoff, in review, or done. After a successful return, the next agent sees the reason in `last_return` and the previous report in `last_report`.
 
-## Артефакты
+For an archived project, `workspace` returns `archived: true` and empty work lists. Each task’s context includes `project_archived: true`. Agents cannot start work in an archived project.
 
-Тело файла сохраняется в SQLite вместе с именем, версией, автором, временем, типом, размером и SHA-256. Импорт не зависит от исходного файла после успешной записи.
+## Artifacts
+
+SQLite stores the file contents alongside the name, revision, author, timestamp, media type, size, and SHA-256 digest. Once an import succeeds, the project has its own copy.
 
 ```sh
-./tasks add APP "Подготовить данные"
+./tasks add APP "Prepare the data"
 ./tasks claim APP-3 --actor data
-./tasks publish APP-3 --actor data --version 2 --name result.txt --text "Первая редакция"
-./tasks publish APP-3 --actor data --version 2 --name result.txt --text "Вторая" --expected-revision 1
+./tasks publish APP-3 --actor data --version 2 --name result.txt --text "First revision"
+./tasks publish APP-3 --actor data --version 2 --name result.txt --text "Second revision" --expected-revision 1
 ./tasks artifacts APP-3 --pretty
 ```
 
-- Для вложения локального файла используйте `./tasks publish APP-3 ./result.bin --actor data --version 2`. Предел одной версии составляет 16 МиБ. Одинаковые имена в разных задачах независимы. Опубликовать можно в свободной задаче или в своей до завершения.
-- `./tasks read <ID> --project APP --out ./copy.bin` запишет проверенные байты в новый файл. При загрузке по MCP передавайте текст или base64. Лимит всего входящего сообщения stdio составляет 1 МиБ. Для более крупных файлов используйте CLI. `get_artifact` возвращает текст UTF-8 или блоки base64 до 128 КиБ исходных байтов, `next_offset` указывает продолжение.
-- `--artifact <ID>` в отчёте фиксирует конкретную версию. Флаг можно повторять. Без списка закрепляются последние версии материалов этой задачи. Для пустого списка используйте `--no-artifacts`. Руководствуйтесь `last_report.artifacts` и `inputs[].report.artifacts`, когда нужны принятые редакции.
+- To import a local file, run `./tasks publish APP-3 ./result.bin --actor data --version 2`. Each revision can hold up to 16 MiB. The same name in another task has its own history. Publish to an unassigned task or one you own before completion.
+- `./tasks read <ID> --project APP --out ./copy.bin` writes the verified bytes to a new file. MCP accepts text or base64. Each incoming stdio message has a 1 MiB limit, including JSON overhead. Use the CLI for larger uploads.
+- `get_artifact` returns complete UTF-8 text or base64 chunks of up to 128 KiB of original bytes. Decode each chunk separately and follow `next_offset` until it is null.
+- Pin a specific revision in a report with `--artifact <ID>`. Repeat the flag for multiple revisions. By default the report pins the latest revision of each name on the task. Use `--no-artifacts` to pin none. For approved inputs, read `last_report.artifacts` and `inputs[].report.artifacts`.
 
-## Доска и AI Office
+## The board and AI Office
 
-Запустите `./tasks board` из корня репозитория и откройте [доску](http://127.0.0.1:8765/). На macOS можно запустить `Открыть доску.command`. [Демопроект](http://127.0.0.1:8765/demo/) хранится во временной папке до остановки сервера.
+Run `./tasks board` from the repository root and open the [board](http://127.0.0.1:8765/). On macOS, you can also launch `Open Board.command`. The [demo project](http://127.0.0.1:8765/demo/) lives in a temporary directory until the server stops.
 
-![Граф зависимостей в проекте WEB](images/dependencies.png)
+![The dependency graph for the WEB checkout project](images/dependencies.png)
 
-На [графе демопроекта](http://127.0.0.1:8765/demo/#graph) задача `WEB-5` ждёт завершения `WEB-3` и `WEB-4`. Выберите `WEB-3`, чтобы увидеть отчёт разработчика.
+In the [demo graph](http://127.0.0.1:8765/demo/#graph), `WEB-5` waits for `WEB-3` and `WEB-4`. Select `WEB-3` to see the developer’s report.
 
-![Очередь с отчётом api-dev и входными задачами для qa-runner](images/review.png)
+![The queue and the report from api-dev with inputs for qa-runner](images/review.png)
 
-В демо откройте `response.json` в разделе «Версии в отчёте». У этой редакции есть собственный ID и контрольная сумма.
+Open `response.json` under **Pinned revisions**. The revision has its own ID and checksum.
 
-Для вызова `get_artifact` используйте ID из отчёта **того же проекта**, к которому подключён агент. Например, в `APP` используйте ID редакции `api.json` из отчёта `APP-1`. Если подставить ID из временного демопроекта, сервер `APP` ответит `not_found`.
+Call `get_artifact` using a file revision ID from a report in **the same project** as the agent. For example, in `APP`, use the `api.json` revision ID from the `APP-1` report. An ID from the temporary demo returns `not_found` in `APP`.
 
-### Доступ к данным
+### Data access
 
-Через каталог можно создать проект. Очередь, граф, версии и историю доска только читает. При запуске с `--project` каталог и демо недоступны. Любой локальный процесс с доступом к порту может прочитать данные доступных доске проектов. Для работы одних агентов сервер можно оставить выключенным.
+The catalog lets you create a project. The queue, graph, files, and history are read-only on the board. Running with `--project` disables the catalog and demo. Any local process with access to the port can read the projects served by that board. MCP and CLI clients work with the board switched off.
 
-При смене хранилища на том же порту доска сбрасывает прежние команды и загруженные данные. В новое хранилище запись автоматически не повторяется. При создании проекта из интерфейса или по скопированной команде движок сначала сверяет каталог.
+If a different storage root appears on the same port, the board clears stale commands and loaded data. It skips any automatic retry of a pending write. When you create a project in the UI or use a copied command, the engine checks the catalog first.
 
-Если папки хранилища заменили или после копирования команды появилась отсутствовавшая папка `projects/`, CLI вернёт `scope_changed`. Откройте каталог и скопируйте свежую команду.
+If a storage directory has been replaced, or a previously missing `projects/` directory appeared after you copied the command, the CLI returns `scope_changed`. Reopen the catalog and copy a fresh command.
 
-### Снимок для AI Office
+### AI Office snapshots
 
-`./tasks office APP --markdown` выводит снимок текущего проекта в формате [team-dashboard из AI Office](https://github.com/MrPaperMoon/ai-office/blob/fbcc282146d1cb4e2eeff1ed427b64dce9d8726d/skills/implement-android-code/references/team-dashboard.md). Для отдельного временного примера с теми же задачами, что на демодоске, запустите `./tasks office --demo --markdown`. Команда `./tasks office WEB` всегда обращается к рабочей области WEB. Без `--markdown` выводится JSON. Снимок содержит задачи, текущие назначения, зависимости и до 20 последних событий на задачу. Проверка отображается как этап работы. В снимок не входят тела файлов. Старые события без сохранённого состояния доступны в основном журнале. Для Markdown действует предел 2 МиБ. Экспорт не перезаписывает рабочие документы.
+Run `./tasks office APP --markdown` to print a snapshot in the [AI Office team-dashboard format](https://github.com/MrPaperMoon/ai-office/blob/fbcc282146d1cb4e2eeff1ed427b64dce9d8726d/skills/implement-android-code/references/team-dashboard.md). Use `./tasks office --demo --markdown` for a separate temporary example with the same tasks as the demo board. The command `./tasks office WEB` always targets the regular `WEB` workspace. Omit `--markdown` for JSON.
 
-## Перенос и копии
+The snapshot contains tasks, current assignments, dependencies, and up to 20 recent events per task. Review appears as a stage of active work. The exporter preserves the dependency type required by the AI Office validator in `links[].type`. The snapshot excludes file contents. Older events without saved state remain in the main event log. Markdown output has a 2 MiB limit. The command writes to stdout and leaves working documents untouched.
 
-- Для общей базы v1 остановите старые процессы записи, выполните `./tasks migrate` или `./tasks migrate --source /path/to/tasks.sqlite3`. Получится отдельный файл на проект с прежними ключами, версиями, архивами и ID событий. Исходник остаётся на месте. Используется единый снимок, более поздние изменения старой базы автоматически не синхронизируются.
-- При совпадении ключей или путей перенос прекращается. Если процесс был аварийно остановлен при публикации нескольких проектов, проверьте `./tasks projects --all` и выполните повторный перенос в новый пустой каталог через `--root`. Готовые файлы не заменяются.
-- `./tasks backup ./APP-copy.sqlite3 --project APP` сохраняет самодостаточную копию вместе с файлами и журналом. Для проверки выполните `./tasks --db ./APP-copy.sqlite3 --project APP workspace`. Используйте эту команду резервирования вместо ручного копирования открытой базы с WAL.
-- У сохранённой через `backup` копии свой идентификатор области. После восстановления получите новые команды или `config` и перезапустите агентов. Сам идентификатор помогает обнаружить случайную подмену и не служит паролем.
-- В новом каталоге можно продолжить с копией по `--db` или положить её как `projects/APP/tasks.sqlite3` при остановленных процессах. Не используйте один и тот же ключ для разных копий в одном каталоге.
+## Migration and backups
 
-## Проверка и упаковка
+- To split a shared v1 database, stop the old writers. Run `./tasks migrate` or `./tasks migrate --source /path/to/tasks.sqlite3`. Each project gets a separate file with its original keys, versions, archives, and event IDs. Migration reads a single snapshot and leaves the source in place. Later writes to the old database stay there.
+- A colliding key or path stops the migration. If the process stopped while publishing several projects, inspect `./tasks projects --all` and retry with `--root` pointing to a new empty directory. Existing files stay intact.
+- Run `./tasks backup ./APP-copy.sqlite3 --project APP` for a self-contained copy with files and history. Check it with `./tasks --db ./APP-copy.sqlite3 --project APP workspace`. Always use the backup command for a live database because pending writes can be in its WAL file.
+- A backup has a distinct workspace ID. After a restore, regenerate launch commands or `config` and restart agents. This ID helps detect accidental database replacement. Anyone with access to the file can read it.
+- To use the copy in another directory, pass `--db` or place it at `projects/APP/tasks.sqlite3` while all processes are stopped. Keep only one copy of a given project key in a catalog.
 
-`python3 -B -m unittest -v` запускает проверки на временных данных, включая несколько процессов MCP и HTTP на случайном порту 127.0.0.1. `python3 -B scripts/package_plugin.py` собирает `dist/local-tasks.zip` с кодом и инструкцией. Данные, настройки клиента и рабочие материалы разработки в него не входят. После распаковки `python3 -B local-tasks/run.py --help` открывает справку той же командной строки.
+## Test and package
+
+`python3 -B -m unittest -v` runs the tests on temporary data, including multiple MCP processes and an HTTP server on a random loopback port. `python3 -B scripts/package_plugin.py` builds `dist/local-tasks.zip` with the engine and agent instructions. It excludes project data, client settings, and internal development files. After unpacking, run `python3 -B local-tasks/run.py --help` for the same CLI.

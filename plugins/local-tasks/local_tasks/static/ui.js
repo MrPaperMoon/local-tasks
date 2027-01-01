@@ -32,18 +32,18 @@ export const icon = (name, size=18) =>
     <path d="${PATHS[name] || PATHS.file}"/></svg>`
 export const esc = (s='') => String(s ?? '').replace(/[&<>"']/g, c =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
-export const brand = `<div class="brand"><img src="/icon.svg" width="30" height="30" alt="">Локальные задачи</div>`
-export const views = {queue:'Очередь', graph:'Зависимости', archive:'Артефакты', history:'История'}
-export const types = {ready:'Доступна', work:'В работе', review:'Проверка', block:'Ожидание', done:'Готово', archive:'В архиве'}
-export const groups = {all:'Все', work:'В работе', queue:'Доступны', block:'Ожидают', done:'Готово'}
-export const priority = {urgent:'Срочный', high:'Высокий', normal:'Обычный', low:'Низкий'}
+export const brand = `<div class="brand"><img src="/icon.svg" width="30" height="30" alt="">Local Tasks</div>`
+export const views = {queue:'Queue', graph:'Dependencies', archive:'Artifacts', history:'History'}
+export const types = {ready:'Ready', work:'In progress', review:'In review', block:'Blocked', done:'Done', archive:'Archived'}
+export const groups = {all:'All', work:'Active', queue:'Ready', block:'Blocked', done:'Done'}
+export const priority = {urgent:'Urgent', high:'High', normal:'Normal', low:'Low'}
 export const events = {
-  project_created:'Создан проект', project_updated:'Обновлён проект', task_created:'Создана задача',
-  task_claimed:'Начата работа', task_updated:'Обновлена задача', task_finished:'Задача завершена',
-  task_handed_off:'Работа передана', task_reviewed:'Передано на проверку', task_released:'Освобождена задача',
-  task_recovered:'Задача возвращена оператором', task_reopened:'Задача открыта повторно',
-  dependency_added:'Добавлена зависимость', dependency_removed:'Снята зависимость',
-  prerequisite_changed:'Изменилась готовность', artifact_published:'Опубликован артефакт', comment:'Заметка',
+  project_created:'Project created', project_updated:'Project updated', task_created:'Task created',
+  task_claimed:'Task claimed', task_updated:'Task updated', task_finished:'Task completed',
+  task_handed_off:'Task handed off', task_reviewed:'Sent for review', task_released:'Task released',
+  task_recovered:'Operator returned the task to the queue', task_reopened:'Task reopened',
+  dependency_added:'Dependency added', dependency_removed:'Dependency removed',
+  prerequisite_changed:'Prerequisite changed', artifact_published:'Artifact published', comment:'Comment',
 }
 export const status = task => task.archived || task.project_archived ? 'archive' : task.status === 'review' ? 'review'
   : task.state === 'queue' ? 'ready' : task.state
@@ -57,19 +57,19 @@ export function avatar(name) {
 }
 export function agent(name) {
   return name ? `<span class="agent">${avatar(name)}<span>${esc(name)}</span></span>`
-              : '<span class="quiet">Без агента</span>'
+              : '<span class="quiet">Unassigned</span>'
 }
-export const closeBtn = `<button data-go="close" class="square" aria-label="Закрыть">${icon('close')}</button>`
+export const closeBtn = `<button data-go="close" class="square" aria-label="Close">${icon('close')}</button>`
 export const empty = (title, text='', name='queue') => `<div class="empty">
   ${icon(name,28)}<b>${esc(title)}</b>${text && `<span>${esc(text)}</span>`}</div>`
 export const dt = (raw, secs=false) => {
   const d = new Date(raw)
-  return esc(d.toLocaleString('ru-RU', {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',
+  return esc(d.toLocaleString('en-US', {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',
     second:secs?'2-digit':undefined}))
 }
-export const bytes = n => n<1024 ? n+' Б' : n<1048576 ? (n/1024).toFixed(1)+' КиБ' : (n/1048576).toFixed(1)+' МиБ'
+export const bytes = n => n<1024 ? n+' B' : n<1048576 ? (n/1024).toFixed(1)+' KiB' : (n/1048576).toFixed(1)+' MiB'
 export const ref = (key, text=key) => `<button class="key link" data-task="${esc(key)}">${esc(text)}</button>`
-export const copyBtn = (text,label='Копировать') => `<button class="square" data-copy="${esc(text)}"
+export const copyBtn = (text,label='Copy') => `<button class="square" data-copy="${esc(text)}"
   aria-label="${esc(label)}" title="${esc(label)}">${icon('copy',15)}</button>`
 export const snippet = text => `<div class="snippet"><code>${esc(text)}</code>${copyBtn(text)}</div>`
 export function material(a, full=false) {

@@ -1,68 +1,75 @@
-# Контракт рабочей области
+# How agents share a project
 
-Потребитель движка — процесс агента. Его задача состоит в том, чтобы взять готовую работу, получить воспроизводимые входы и оставить результат, с которым продолжит другой процесс. Для этого достаточно MCP или CLI. Доска читает те же данные.
+An agent needs to claim work, reproduce its inputs, and leave a result that another process can use. The MCP server and CLI expose the same engine. A browser board is optional.
 
-## Проверяемые правила
+[Quick start](../README.md) · [Operator guide](guide.md) · [Agent instructions](../plugins/local-tasks/skills/tasks/SKILL.md)
 
-| Код | Дано | Действие | Ожидаемый результат |
+## Workflow guarantees
+
+| ID | Given | Action | Expected result |
 | --- | --- | --- | --- |
-| К1 | В проектах APP и DOC есть материалы с одинаковыми именами | Клиент APP запрашивает DOC-1, его историю, материал или зависимость | Отказ без данных DOC. Обзор, поиск и журнал APP охватывают только APP |
-| К2 | APP-3 требует APP-1 и APP-2. Первая завершена, вторая на проверке | Агент пытается начать или закрыть APP-3 | Блокировка с ключом APP-2. Независимую APP-4 можно взять |
-| К3 | Обе предпосылки APP-3 завершены | Два агента одновременно берут APP-3 | Один получает работу вместе с входами, второй видит конфликт. До освобождения зависимой задачи, в том числе между передачей и приёмом, возврат предпосылки отклонён |
-| К4 | Агент сохранил две версии одного файла | Второй процесс читает версию из отчёта после восстановления копии | Байт в байт та же версия, автор, размер и SHA-256. Ссылка на исходную папку не нужна |
-| К5 | Владелец передал задачу с результатом и следующим шагом, затем добавлено 35 комментариев | Новый исполнитель подключается без истории чата | Видит поручение, отчёт и ссылки на точные версии. При повторном открытии или освобождении видит также причину. Попытка прежнего владельца с устаревшей версией не меняет запись |
-| К6 | Операция меняет владельца, граф или материал | Запись события не удалась | Откат всей операции. После успеха журнал читается по возрастающему ID с курсором after |
+| C1 | APP and DOC have files with identical names. | An APP client requests DOC-1, its history, a file, or a dependency on it. | The request fails without disclosing DOC data. The APP overview, search, and history cover APP alone. |
+| C2 | APP-3 requires APP-1 and APP-2. APP-1 is done and APP-2 is in review. | An agent tries to start or finish APP-3. | APP-2 still blocks APP-3. An agent can claim independent work such as APP-4. |
+| C3 | Both prerequisites of APP-3 are done. | Two agents try to claim APP-3 by key at the same time. | One gets the work and its inputs. The other gets a conflict. The engine protects those inputs during work, including the interval between handoff and acceptance. |
+| C4 | An agent has saved two revisions of a file. | A second process reads the revision pinned in the report from a restored backup. | The bytes, author, size, and SHA-256 digest match. The original directory can be offline. |
+| C5 | An owner hands off a result with a next step. The team adds 35 comments. | The recipient starts a new session without the chat history. | The task still includes the assignment, report, and exact revision IDs. Reopening or releasing a task preserves a separate reason. A stale write from the previous owner fails. |
+| C6 | An operation changes ownership, a dependency, or an artifact. | Recording the event fails. | The engine rolls back the whole operation. After a successful write, `after` lets other processes read events in ascending ID order. |
 
-## Алгоритм
+## How the engine enforces these guarantees
+
+The following pseudocode describes the transaction boundaries and checks. For the actual tool names and fields, see the [MCP definitions](../plugins/local-tasks/local_tasks/actions.py).
 
 ```text
-Открыть(проект):
-  выбрать файл, закреплённый за одним проектом                         # К1
-  проверить схему, единственный ключ и идентификатор области
-  при расхождении привязки отклонить запрос до чтения задач
-  повторять проверку в каждой транзакции, включая открытые сеансы
-  вернуть сеанс без операций переключения области
+Open a project                                                     C1
+  Select the file bound to this project.
+  Check the schema, single project key, and workspace ID.
+  Reject a mismatched binding before reading tasks.
+  Repeat the check inside every transaction, even on open sessions.
+  Expose a session with a fixed project.
 
-Взять(агент, ключ либо очередь):
-  начать транзакцию записи                                             # К2, К3
-  исключить архив, чужие назначения и незавершённые предпосылки
-  если ключ задан и заблокирован, вернуть список причин
-  иначе выбрать назначенную агенту или свободную задачу по приоритету
-  записать владельца, состояние, новую версию и событие
-  получить входы из отчётов предшественников в том же снимке
-  зафиксировать изменения и вернуть контекст
+Claim a task by key or from the queue                              C2, C3
+  Begin a write transaction.
+  Exclude archived work, other agents' reservations, and blocked tasks.
+  For a specific blocked key, return its unfinished prerequisites.
+  For the queue, prefer the agent's reservations over shared work.
+  Record the owner, state, new version, and event.
+  Read inputs from prerequisite reports in the same snapshot.
+  Commit and return the context.
 
-Связать(задача, предпосылка, причина):
-  проверить оба ключа и версию задачи                                  # К1, К2
-  запретить петлю и любой путь от предпосылки обратно к задаче
-  если есть непринятая передача, запретить изменение связей
-  если работа начата, запретить добавление невыполненной предпосылки
-  записать ребро и событие атомарно
+Link a task to a prerequisite                                      C1, C2
+  Check both keys and the dependent task's version.
+  Reject self-links and paths from the prerequisite back to the task.
+  Reject changes while the recipient has yet to accept a handoff.
+  Reject a new unfinished prerequisite once work has started.
+  Record the edge and its event atomically.
 
-Переоткрыть(задача, версия, причина):
-  проверить версию и убедиться, что результат завершён
-  если его потребитель принят в работу, передан или завершён, отказать
-  вернуть задачу в очередь и сохранить причину
-  заново заблокировать ожидающих потребителей, записать события
+Reopen a completed task                                            C3
+  Check the version and completed state.
+  Refuse if a dependent is active, awaiting handoff, in review, or done.
+  Return the task to the queue and record the reason.
+  Mark waiting dependents as blocked again and record their events.
 
-Опубликовать(задача, имя, ожидаемая редакция, байты):
-  проверить версию задачи, исполнителя и редакцию материала              # К4
-  добавить следующую редакцию с хэшем, временем и автором
-  записать событие без копирования тела файла в историю
+Publish a file revision                                            C4
+  Check the task version, owner, and expected file revision.
+  Add the next revision with a digest, timestamp, and author.
+  Record the event without duplicating the file contents in history.
 
-Отчитаться(агент, задача, версия, итог, проверка, материалы, получатель):
-  сверить владельца, версию и отсутствие блокировок                      # К5
-  проверить принадлежность выбранных версий материалов
-  при передаче записать получателя и следующий шаг
-  при завершении снять блокировку готовых зависимых задач
-  зафиксировать переход и отчёт одной транзакцией                        # К6
-  при ошибке откатить всю транзакцию
+Report a result                                                    C5, C6
+  Check ownership, the version, and all prerequisites.
+  Verify that the selected revisions belong to this task.
+  For a handoff, record the recipient and the next step.
+  On completion, notify dependents of their remaining blockers.
+  Commit the transition and report together or roll back all changes.
 
-Продолжить(задача, курсор):
-  прочитать последний отчёт независимо от числа новых комментариев
-  причину возврата хранить отдельно, сохранив закреплённые версии отчёта
-  вернуть условия работы, входы, ссылки на результаты и последние события
-  дочитать журнал после курсора, продвинуть курсор после обработки
+Resume work                                                        C5, C6
+  Find the last report independently of the number of newer comments.
+  Keep a return reason separate from the report and its pinned files.
+  Return the task, inputs, output references, and recent events.
+  Read events after the saved cursor and advance it after processing.
 ```
 
-Тестовый порядок для К2 и К3 — сначала перевести APP-2 в проверку, попытаться взять APP-3 по ключу и через очередь. Оба пути обязаны обнаружить APP-2. После завершения APP-2 оба пути проверяют уже пустой набор препятствий и общую блокировку записи SQLite. Поэтому при двух конкурентных запросах меняется ровно один владелец.
+## Checking two competing claims
+
+Put `APP-2` in review and try to claim `APP-3` both by key and through the queue. The explicit claim names `APP-2` as a blocker. The queue skips `APP-3` and can return independent work. Finish `APP-2`, then send two simultaneous claims for `APP-3`. Each claim checks eligibility inside a SQLite write transaction. Only one can change the owner.
+
+Run `python3 -B -m unittest -v` from the repository root to exercise the [test suite](../tests/).

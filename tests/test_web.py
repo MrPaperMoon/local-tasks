@@ -19,7 +19,7 @@ class WebTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.catalog = Catalog(Path(tmp.name))
-        self.catalog.create("APP", "Сервис")
+        self.catalog.create("APP", "Service")
         self.db = self.catalog.open("APP", "dev")
         self.start(self.catalog)
 
@@ -70,7 +70,7 @@ class WebTest(unittest.TestCase):
     def test_observer_and_download(self):
         config = self.http("/p/APP/api/config")
         self.assertIn(str(self.db.path), config["mcpServers"]["local-tasks"]["args"])
-        self.db.create_task("APP", "Задача")
+        self.db.create_task("APP", "Task")
         data = self.http("/p/APP/api/board")
         self.assertEqual(data["tasks"][0]["state"], "queue")
         cached = {"If-None-Match": f'"{data["revision"]}"'}
@@ -90,11 +90,11 @@ class WebTest(unittest.TestCase):
         self.http("/p/APP/api/download", {"id": asset["id"], "path": "/tmp"}, status=400)
 
     def test_catalog_and_isolation(self):
-        project = self.http("/api/projects", {"key": "DOC", "name": "Статьи"}, status=201)
-        self.assertEqual(self.http("/api/projects")["projects"], [{"key": "APP", "name": "Сервис"}, project])
+        project = self.http("/api/projects", {"key": "DOC", "name": "Articles"}, status=201)
+        self.assertEqual(self.http("/api/projects")["projects"], [{"key": "APP", "name": "Service"}, project])
         other = self.catalog.open("DOC")
-        other.create_task("DOC", "Материал")
-        item = other.publish_artifact("DOC-1", 1, "note.txt", text="закрыто")
+        other.create_task("DOC", "Reference")
+        item = other.publish_artifact("DOC-1", 1, "note.txt", text="Private")
         self.http("/p/APP/api/download", {"id": item["id"]}, status=404)
         self.http("/p/APP/api/get_context", {"key": "DOC-1"}, status=404)
         self.http("/p/APP/api/list_events", {"project": "DOC"}, status=400)
@@ -105,12 +105,12 @@ class WebTest(unittest.TestCase):
         for path in ("/p/DOC/", "/p/APP/api/board", "/p/DOC/api/board", "/api/projects",
                      "/demo/", "/demo/api/board"):
             self.http(path, status=404)
-        self.http("/api/projects", {"key": "NEW", "name": "Новый"}, status=404)
+        self.http("/api/projects", {"key": "NEW", "name": "New project"}, status=404)
         self.http("/api/get_artifact", {"id": item["id"]}, status=404)
         self.assertEqual(self.http("/api/board")["project"]["key"], "APP")
 
     def test_view_scope_precedes_revision_and_commands(self):
-        self.db.create_task("APP", "Исходная")
+        self.db.create_task("APP", "Original")
         old = self.http("/p/APP/api/info")["instance"]
         catalog = self.http("/api/info")["instance"]
         headers = {"X-Local-Scope": old}
@@ -119,8 +119,8 @@ class WebTest(unittest.TestCase):
         self.assertTrue(self.http("/p/APP/api/board", headers=poll)["unchanged"])
 
         other = Catalog(self.catalog.root / "other")
-        other.create("APP", "Другая область")
-        other.open("APP").create_task("APP", "Другая")
+        other.create("APP", "Other workspace")
+        other.open("APP").create_task("APP", "Other task")
         self.start(other)
         fresh = self.http("/p/APP/api/board")
         self.assertEqual(original["revision"], fresh["revision"])
@@ -141,19 +141,19 @@ class WebTest(unittest.TestCase):
         original_file.parent.mkdir()
         other.open("APP").backup(original_file)
         self.http("/p/APP/api/board", headers=poll, status=409)
-        self.assertEqual(self.http("/p/APP/api/board")["tasks"][0]["title"], "Другая")
+        self.assertEqual(self.http("/p/APP/api/board")["tasks"][0]["title"], "Other task")
 
     def test_overwriting_contents_in_place_invalidates_pinned_view_and_commands(self):
-        self.db.create_task("APP", "Один")
+        self.db.create_task("APP", "One")
         self.start(self.db)
         info = self.http("/api/info")
         original = self.http("/api/board")
         scope = {"X-Local-Scope": info["instance"]}
         headers = {**scope, "X-Local-Revision": str(original["revision"])}
         second = Catalog(self.catalog.root / "second")
-        second.create("APP", "Другая область")
+        second.create("APP", "Other workspace")
         db = second.open("APP")
-        db.create_task("APP", "Два")
+        db.create_task("APP", "Two")
         backup = self.catalog.root / "closed.db"
         db.backup(backup)
         file = self.db.path
@@ -165,7 +165,7 @@ class WebTest(unittest.TestCase):
             self.assertEqual(result["error"]["code"], "wrong_project")
         self.start(self.catalog)
         self.http("/p/APP/api/board", headers=headers, status=409)
-        self.assertEqual(self.http("/p/APP/api/board")["tasks"][0]["title"], "Два")
+        self.assertEqual(self.http("/p/APP/api/board")["tasks"][0]["title"], "Two")
         if os.name != "nt":
             env = {k: v for k, v in os.environ.items() if not k.startswith("LOCAL_TASKS_")}
             result = subprocess.run([*shlex.split(original["command"]), "next"],
@@ -180,16 +180,16 @@ class WebTest(unittest.TestCase):
 
         def receive(handler):
             self.catalog.projects.rename(self.catalog.root / ".previous")
-            self.catalog.create("NEW", "Другая область")
+            self.catalog.create("NEW", "Other workspace")
             return original(handler)
 
         with patch.object(Handler, "body", receive):
-            rejected = self.http("/api/projects", {"key": "LATE", "name": "Лишний"},
+            rejected = self.http("/api/projects", {"key": "LATE", "name": "Unwanted"},
                                  headers={"X-Local-Scope": info["instance"]}, status=409)
         self.assertEqual(rejected["error"]["code"], "scope_changed")
         if os.name != "nt":
             def run(command):
-                return subprocess.run([*shlex.split(command), "init", "APP", "Первый"],
+                return subprocess.run([*shlex.split(command), "init", "APP", "First"],
                                       cwd=ROOT, env={"PATH": os.environ["PATH"]},
                                       timeout=10, capture_output=True)
             stale = run(info["command"])
@@ -208,7 +208,7 @@ class WebTest(unittest.TestCase):
         self.start(target)
         initial = self.http("/api/info")["instance"]
         self.assertEqual(self.http("/api/projects")["projects"], [])
-        self.http("/api/projects", {"key": "ORIG", "name": "Один"},
+        self.http("/api/projects", {"key": "ORIG", "name": "One"},
                   headers={"X-Local-Scope": initial}, status=201)
         self.assertTrue(same_board(target, self.server.server_port))
 
@@ -216,21 +216,21 @@ class WebTest(unittest.TestCase):
         for index, folder in enumerate((target.projects, target.root)):
             before = self.http("/api/info")["instance"]
             folder.rename(folder.with_name(".saved" + str(index)))
-            target.create("NEW", "Другая область")
+            target.create("NEW", "Other workspace")
             self.start(target)
             stale = {"X-Local-Scope": before}
             self.http("/api/projects", headers=stale, status=409)
-            self.http("/api/projects", {"key": "WRONG", "name": "Лишний"},
+            self.http("/api/projects", {"key": "WRONG", "name": "Unwanted"},
                       headers=stale, status=409)
             self.assertEqual([r["key"] for r in target.list()["projects"]], ["NEW"])
 
     def test_demo_isolation(self):
-        self.catalog.create("WEB", "Настоящий")
+        self.catalog.create("WEB", "Live project")
         demo = self.http("/demo/api/board")
         self.assertEqual(demo["project"]["key"], "WEB")
         self.assertEqual(len(demo["tasks"]), 9)
         self.assertEqual(len(demo["dependencies"]), 10)
-        self.http("/demo/api/create_task", {"title": "Изменение"}, status=403)
+        self.http("/demo/api/create_task", {"title": "Change"}, status=403)
         self.assertEqual(self.http("/p/WEB/api/board")["tasks"], [])
         self.http("/demo/api/config", status=404)
         self.assertEqual(self.http("/api/info")["mode"], "catalog")
@@ -252,7 +252,7 @@ class WebTest(unittest.TestCase):
         wrong = Catalog(self.catalog.root / "other")
         wrong.create("APP", "Wrong area")
         wrong.open("APP").create_task("APP", "Never claim this one")
-        scope = Catalog(self.catalog.root / "Раздел 'A' & тест")
+        scope = Catalog(self.catalog.root / "Café 'A' & test")
         scope.create("APP", "Correct area")
         right = scope.open("APP")
         right.create_task("APP", "Correct")

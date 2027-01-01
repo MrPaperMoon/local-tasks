@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
      width="1440" height="480" viewBox="0 0 1440 480" role="img" aria-labelledby="title desc">
-  <title id="title">Локальные задачи</title>
-  <desc id="desc">Один проект хранится в одном файле SQLite. Когда аналитик завершает APP-1, разработчик получает в APP-2 ссылку на ту же редакцию api.json.</desc>
+  <title id="title">Local Tasks</title>
+  <desc id="desc">Each project uses one SQLite file. After the analyst completes APP-1, the developer working on APP-2 gets a link to the exact version of api.json the analyst submitted.</desc>
   <defs>
     <radialGradient id="light" cx=".7" cy=".46" r=".65">
       <stop stop-color="#413985"/>
@@ -73,11 +73,9 @@
     <path stroke="#ffffff" stroke-width="12" stroke-linecap="round" d="M26 29v38m22-38v24m22-24v10"/>
   </g>
   <g font-family="Arial, Liberation Sans, Helvetica, sans-serif">
-    <g font-size="80" font-weight="700" letter-spacing="-1.8" fill="#fff">
-      <text x="64" y="256" textLength="450" lengthAdjust="spacingAndGlyphs">Локальные</text>
-      <text x="64" y="338" textLength="269" lengthAdjust="spacingAndGlyphs">задачи</text>
-    </g>
-    <text x="68" y="412" font-size="28" textLength="445" lengthAdjust="spacingAndGlyphs" fill="#d3d2ee">Один проект — один файл SQLite</text>
+    <text x="62" y="288" font-size="81" font-weight="700" letter-spacing="-2.6" fill="#fff"
+          textLength="450" lengthAdjust="spacingAndGlyphs">Local Tasks</text>
+    <text x="68" y="368" font-size="37" textLength="438" lengthAdjust="spacingAndGlyphs" fill="#d3d2ee">One SQLite file per project</text>
   </g>
 
   <g fill="none" stroke="#70e5bc">
@@ -102,7 +100,7 @@
     <path d="M35-96l46 46H51q-16 0-16-16Z" fill="#aaa1ff"/>
     <path d="M-15-50q-12 0-12 12v8q0 13-12 13 12 0 12 13v8q0 12 12 12M15-50q12 0 12 12v8q0 13 12 13-12 0-12 13v8q0 12-12 12"
           fill="none" stroke="#6254db" stroke-width="8" stroke-linecap="round"/>
-    <text y="62" text-anchor="middle" font-family="Menlo, Consolas, monospace" font-size="27" font-weight="700" fill="#262346">api.json</text>
+    <text y="62" text-anchor="middle" font-family="Menlo, Consolas, monospace" font-size="29" font-weight="700" fill="#262346">api.json</text>
   </g>
   <g fill="#d9d4ff">
     <use xlink:href="#star" x="856" y="102"/>
@@ -111,13 +109,13 @@
     <use xlink:href="#star" transform="translate(835 125) scale(.46)"/>
   </g>
   <g text-anchor="middle">
-    <g font-family="Menlo, Consolas, monospace" font-size="31" font-weight="700" fill="#fff">
-      <text x="695" y="390">APP-1</text>
-      <text x="1265" y="390">APP-2</text>
+    <g font-family="Menlo, Consolas, monospace" font-size="35" font-weight="700" fill="#fff">
+      <text x="695" y="394">APP-1</text>
+      <text x="1265" y="394">APP-2</text>
     </g>
-    <g font-family="Arial, Liberation Sans, Helvetica, sans-serif" font-size="25" fill="#d9d6f5">
-      <text x="695" y="425">Аналитик</text>
-      <text x="1265" y="425">Разработчик</text>
+    <g font-family="Arial, Liberation Sans, Helvetica, sans-serif" font-size="32" fill="#d9d6f5">
+      <text x="695" y="435">Analyst</text>
+      <text x="1265" y="435">Developer</text>
     </g>
   </g>
 </svg>

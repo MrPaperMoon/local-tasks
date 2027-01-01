@@ -48,7 +48,7 @@ class Client:
 
 class ClientsTest(unittest.TestCase):
     def setUp(self):
-        root = tempfile.TemporaryDirectory(prefix="Тест клиентов ")
+        root = tempfile.TemporaryDirectory(prefix="Café client tests ")
         self.addCleanup(root.cleanup)
         self.cwd = Path(root.name).resolve()
         self.path = self.cwd / "data" / "projects" / "APP" / "tasks.sqlite3"
@@ -82,7 +82,7 @@ class ClientsTest(unittest.TestCase):
         self.assertTrue((PLUGIN/interface["logo"]).is_file())
         entry = json.loads((ROOT/".agents/plugins/marketplace.json").read_text())["plugins"][0]
         self.assertEqual(ROOT/entry["source"]["path"], PLUGIN)
-        self.cli("init", "APP", "Мой проект")
+        self.cli("init", "APP", "My project")
         self.env["LOCAL_TASKS_PROJECT"] = "APP"
         config = json.loads((PLUGIN/"mcp.json").read_text().replace("${PLUGIN_ROOT}", str(PLUGIN)))
         c = self.client(config["mcpServers"][name])
@@ -113,15 +113,15 @@ class ClientsTest(unittest.TestCase):
         self.assertEqual(c.call("list_tasks")["total"], 0)
 
     def test_area_id_rejects_in_place_overwrite_in_live_and_restarted_clients(self):
-        self.cli("init", "APP", "Первый")
-        self.cli("add", "APP", "Первый результат")
+        self.cli("init", "APP", "First")
+        self.cli("add", "APP", "Original result")
         spec = self.cli("config", "APP", "--actor", "worker")["mcpServers"]["local-tasks"]
         worker = self.client(spec)
         worker.start()
-        self.assertEqual(worker.call("workspace")["ready"][0]["title"], "Первый результат")
+        self.assertEqual(worker.call("workspace")["ready"][0]["title"], "Original result")
         other = str(self.cwd / "another")
-        self.cli("--root", other, "init", "APP", "Другой")
-        self.cli("--root", other, "add", "APP", "Другой результат")
+        self.cli("--root", other, "init", "APP", "Other")
+        self.cli("--root", other, "add", "APP", "Other result")
         copy = self.cwd / "copy.sqlite3"
         self.cli("--root", other, "backup", str(copy), "--project", "APP")
 
@@ -129,7 +129,7 @@ class ClientsTest(unittest.TestCase):
         self.path.write_bytes(copy.read_bytes())
         self.assertTrue(os.path.samestat(original, self.path.stat()))
         for name, args in [("workspace", {}), ("get_context", {"key": "APP-1"}),
-                           ("claim_task", {}), ("create_task", {"title": "Ошибка"})]:
+                           ("claim_task", {}), ("create_task", {"title": "Invalid"})]:
             self.assertEqual(worker.call(name, **args)["error"]["code"], "wrong_project")
 
         failed = subprocess.run([spec["command"], *spec["args"]], cwd=self.cwd, env=self.env,
@@ -139,48 +139,48 @@ class ClientsTest(unittest.TestCase):
         self.assertEqual(failed.stdout, "")
         fresh = self.agent("worker").call("workspace")
         self.assertEqual(fresh["cursor"], 2)
-        self.assertEqual([row["title"] for row in fresh["ready"]], ["Другой результат"])
+        self.assertEqual([row["title"] for row in fresh["ready"]], ["Other result"])
         self.assertEqual(self.cli("--area-id", "x", "list", "APP", success=False)["error"]["code"],
                          "invalid")
 
     def test_independent_agents(self):
-        self.cli("init", "APP", "Работа", "--dir", ".")
+        self.cli("init", "APP", "Work", "--dir", ".")
         spec = self.cli("config")["mcpServers"]["local-tasks"]
         cs = [self.client(spec) for _ in range(8)]
         with ThreadPoolExecutor(max_workers=len(cs)) as pool:
             infos = list(pool.map(lambda c: c.start("2025-06-18"), cs))
             self.assertTrue(all(i["protocolVersion"] == "2025-06-18" for i in infos))
-            created = list(pool.map(lambda c: c.call("create_task", title="Задача"), cs))
+            created = list(pool.map(lambda c: c.call("create_task", title="Task"), cs))
             self.assertEqual(len({t["key"] for t in created}), len(cs))
             self.assertEqual(len({t["created_by"] for t in created}), len(cs))
             results = list(pool.map(lambda c: c.call("claim_task", key="APP-1"), cs))
             winners = [c for c, r in zip(cs, results) if r.get("status") == "in_progress"]
             self.assertEqual(len(winners), 1)
             self.assertEqual(sum("error" in r for r in results), len(cs)-1)
-            comments = list(pool.map(lambda c: c.call("add_comment", key="APP-1", text="Готово"), cs))
+            comments = list(pool.map(lambda c: c.call("add_comment", key="APP-1", text="Done"), cs))
             self.assertEqual(len({r["id"] for r in comments}), len(cs))
         self.assertEqual(self.cli("show", "APP-1")["comments"], len(cs))
-        done = winners[0].call("report_task", key="APP-1", version=2, summary="ОК", verification="тест")
+        done = winners[0].call("report_task", key="APP-1", version=2, summary="OK", verification="Test")
         self.assertEqual(done["version"], 3)
-        stale = cs[1].call("update_task", key="APP-1", version=2, title="не записывать")
+        stale = cs[1].call("update_task", key="APP-1", version=2, title="Do not write")
         self.assertEqual(stale["error"]["current_version"], 3)
         self.assertEqual(cs[2].call("get_context", key="APP-1")["status"], "done")
         self.assertTrue(cs[0].call("list_events", after=1, limit=2)["has_more"])
-        self.assertEqual(self.cli("add", "В привязанной папке")["key"], "APP-9")
-        self.assertEqual(cs[1].call("list_tasks", query="Привязанной")["total"], 1)
+        self.assertEqual(self.cli("add", "In the linked directory")["key"], "APP-9")
+        self.assertEqual(cs[1].call("list_tasks", query="Linked")["total"], 1)
 
     def test_agent_flow_across_processes(self):
-        self.cli("init", "APP", "Разработка")
-        self.cli("init", "DOC", "Изолировано")
+        self.cli("init", "APP", "Development")
+        self.cli("init", "DOC", "Isolated work")
         a, b, c = self.agent("analyst"), self.agent("checker"), self.agent("developer")
         doc = self.agent("analyst", "DOC")
-        doc.call("create_task", title="секрет")
-        other = doc.call("publish_artifact", key="DOC-1", version=1, name="api", text="секрет")
+        doc.call("create_task", title="private data")
+        other = doc.call("publish_artifact", key="DOC-1", version=1, name="api", text="private data")
         a.call("create_task", title="API")
-        a.call("create_task", title="Схема")
-        a.call("create_task", title="Клиент", depends_on=["APP-1", "APP-2"], priority="urgent")
+        a.call("create_task", title="Schema")
+        a.call("create_task", title="Client", depends_on=["APP-1", "APP-2"], priority="urgent")
         self.assertEqual(a.call("claim_task")["key"], "APP-1")
-        data = "Строка 1\nСтрока 2\n"
+        data = "Line 1: café\nLine 2: résumé\n"
         rev = a.call("publish_artifact", key="APP-1", version=2, name="api", text=data)
         a.call("publish_artifact", key="APP-1", version=2, name="api", text="draft", expected_revision=1)
         args = dict(key="APP-1", version=2, summary="v1", verification="lint")
@@ -189,13 +189,13 @@ class ClientsTest(unittest.TestCase):
                          "not_found")
         a.call("report_task", **args, artifact_ids=[rev["id"]])
         a.call("claim_task", key="APP-2")
-        a.call("report_task", key="APP-2", version=2, summary="Готово", verification="pytest",
-               outcome="review", next_step="Сверить", to_agent="checker")
+        a.call("report_task", key="APP-2", version=2, summary="Done", verification="pytest",
+               outcome="review", next_step="Verify", to_agent="checker")
         self.assertEqual(c.call("workspace")["blocked"][0]["blocked_by"], ["APP-2"])
         self.assertEqual(c.call("claim_task", key="APP-3")["error"]["code"], "blocked")
         self.assertEqual(c.call("claim_task")["error"]["code"], "empty_queue")
         self.assertEqual(b.call("workspace")["active"][0]["status"], "review")
-        b.call("report_task", key="APP-2", version=3, summary="ОК", verification="проверено")
+        b.call("report_task", key="APP-2", version=3, summary="OK", verification="Verified")
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(lambda agent: agent.call("claim_task"), [a, c]))
         self.assertEqual(sum("key" in t for t in results), 1)
@@ -212,31 +212,31 @@ class ClientsTest(unittest.TestCase):
         ]:
             self.assertEqual(c.call(op, **fields)["error"]["code"], "not_found")
         self.assertEqual(c.call("workspace")["cursor"], cursor)
-        self.assertNotIn("секрет", json.dumps(c.call("list_events"), ensure_ascii=False))
+        self.assertNotIn("private data", json.dumps(c.call("list_events"), ensure_ascii=False))
         self.assertEqual(doc.call("list_tasks")["total"], 1)
 
     def test_cli_workflow(self):
         self.assertEqual(self.cli("mcp", success=False)["error"]["code"], "unbound")
-        self.cli("init", "DOC", "Документация", "--dir", ".")
+        self.cli("init", "DOC", "Documentation", "--dir", ".")
         self.assertEqual(self.cli("projects")["matched_project"], "DOC")
-        self.cli("add", "DOC", "Инструкция", "--tags", "cli,пример", "-p", "high")
+        self.cli("add", "DOC", "Guide", "--tags", "cli,example", "-p", "high")
         self.assertEqual(self.cli("--actor", "cli", "next")["assignee"], "cli")
         self.assertEqual(self.cli("next", success=False)["error"]["code"], "empty_queue")
-        self.cli("comment", "DOC-1", "Пример")
+        self.cli("comment", "DOC-1", "Example")
         self.cli("edit", "DOC-1", "--actor", "cli", "--version", "2", "--tags", "")
         self.cli("publish", "DOC-1", "--actor", "cli", "--version", "3", "--name", "a", "--text", "ok")
-        src = self.cwd / "файл.dat"
+        src = self.cwd / "résumé.dat"
         src.write_bytes(b"\0abc\xff\n")
         asset = self.cli("publish", "DOC-1", str(src), "--version", "3", "--actor", "cli")
         self.cli("read", asset["id"], "--out", str(src), success=False)
         self.cli("read", asset["id"], "--out", "out")
         self.assertEqual((self.cwd / "out").read_bytes(), src.read_bytes())
-        self.cli("handoff", "DOC-1", "--version", "3", "--actor", "cli", "--summary", "текст",
-                 "--verification", "проверено", "--next-step", "завершить", "--to", "bot")
-        self.assertEqual(self.cli("next", "--actor", "bot")["last_report"]["next_step"], "завершить")
-        self.cli("recover", "DOC-1", "--version", "5", "--reason", "процесс остановлен")
+        self.cli("handoff", "DOC-1", "--version", "3", "--actor", "cli", "--summary", "Text",
+                 "--verification", "Verified", "--next-step", "Finish", "--to", "bot")
+        self.assertEqual(self.cli("next", "--actor", "bot")["last_report"]["next_step"], "Finish")
+        self.cli("recover", "DOC-1", "--version", "5", "--reason", "Process stopped")
         self.cli("claim", "DOC-1")
-        self.cli("done", "DOC-1", "--version", "7", "--verification", "ok", "--summary", "готово")
+        self.cli("done", "DOC-1", "--version", "7", "--verification", "ok", "--summary", "Done")
         self.assertEqual(self.cli("list")["tasks"][0]["tags"], [])
         self.cli("archive", "DOC-1", "--version", "8")
         self.assertEqual(self.cli("list")["total"], 0)
@@ -247,13 +247,13 @@ class ClientsTest(unittest.TestCase):
             "artifact_published", "task_handed_off", "task_claimed", "task_recovered",
             "task_claimed", "task_finished", "task_updated", "task_updated",
         ])
-        self.cli("project", "DOC", "--name", "Документы", "--dir", "", "--version", "1")
+        self.cli("project", "DOC", "--name", "Documents", "--dir", "", "--version", "1")
         self.assertIsNone(self.cli("projects")["matched_project"])
 
     def test_pinned_cli(self):
-        self.cli("init", "DOC", "Документация")
-        self.cli("init", "APP", "Работа")
-        self.cli("add", "DOC", "Скрыто")
+        self.cli("init", "DOC", "Documentation")
+        self.cli("init", "APP", "Work")
+        self.cli("add", "DOC", "Hidden")
         self.env["LOCAL_TASKS_PROJECT"] = "APP"
         for cmd in [["context", "DOC-1"], ["workspace", "DOC"], ["log", "DOC"], ["add", "DOC", "X"]]:
             self.assertEqual(self.cli(*cmd, success=False)["error"]["code"], "wrong_project")
@@ -261,7 +261,7 @@ class ClientsTest(unittest.TestCase):
         self.assertEqual(self.cli("config")["mcpServers"]["local-tasks"]["args"][-2:], ["APP", "mcp"])
 
     def test_portable_package_and_source_paths(self):
-        self.cli("init", "APP", "Локально")
+        self.cli("init", "APP", "Local")
         self.assertIn(str(self.path), self.cli("config", "APP")["mcpServers"]["local-tasks"]["args"])
         copy = self.cwd / "standalone" / "local-tasks"
         with ZipFile(build(self.cwd)) as package:
@@ -279,12 +279,12 @@ class ClientsTest(unittest.TestCase):
             raw = subprocess.check_output([sys.executable, str(copy/"run.py"), *args],
                                           env=env, cwd=self.cwd, timeout=10)
             return json.loads(raw)
-        run("init", "S", "Отдельный")
+        run("init", "S", "Standalone")
         spec = run("config", "S")["mcpServers"]["local-tasks"]
         self.assertIn(str(self.cwd/".local-tasks/projects/S/tasks.sqlite3"), spec["args"])
         client = self.client(spec)
         client.start()
-        self.assertEqual(client.call("create_task", title="Задача")["key"], "S-1")
+        self.assertEqual(client.call("create_task", title="Task")["key"], "S-1")
         self.assertEqual(self.cli("list", "APP")["total"], 0)
 
     def test_explicit_database_never_initialized_on_read(self):
@@ -306,18 +306,19 @@ class ClientsTest(unittest.TestCase):
             self.assertEqual(file.read_bytes(), data)
 
     def test_office_demo_has_no_access_to_real_web(self):
-        self.cli("init", "WEB", "Рабочий проект")
-        self.cli("add", "WEB", "Внутреннее")
+        self.cli("init", "WEB", "Live project")
+        self.cli("add", "WEB", "Internal task")
         sample = self.cli("office", "--demo")
+        self.assertEqual(sample["project"], "Order checkout")
         self.assertEqual(len(sample["tasks"]), 9)
         self.assertEqual(len(sample["links"]), 10)
         actual = self.cli("office", "WEB")
-        self.assertEqual([t["title"] for t in actual["tasks"]], ["Внутреннее"])
+        self.assertEqual([t["title"] for t in actual["tasks"]], ["Internal task"])
         self.assertEqual(self.cli("office", "WEB", "--demo", success=False)["error"]["code"], "invalid")
 
     def test_replaced_area_with_pending_wal_is_not_checkpointed_by_old_agent(self):
-        self.cli("init", "APP", "Первый")
-        self.cli("add", "APP", "Старая")
+        self.cli("init", "APP", "First")
+        self.cli("add", "APP", "Original")
         old = self.agent("worker")
         self.assertEqual(old.call("workspace")["cursor"], 2)
         self.cli("backup", "copy.db", "--project", "APP")
@@ -326,7 +327,7 @@ class ClientsTest(unittest.TestCase):
 import sqlite3, os, sys
 db = sqlite3.connect(sys.argv[1])
 db.execute("PRAGMA journal_mode=WAL")
-db.execute("UPDATE tasks SET title='После замены'")
+db.execute("UPDATE tasks SET title='After replacement'")
 db.commit()
 os._exit(0)
 """
@@ -338,7 +339,7 @@ os._exit(0)
         for method in ("workspace", "claim_task"):
             self.assertEqual(old.call(method)["error"]["code"], "wrong_project")
             self.assertEqual((self.path.read_bytes(), wal.read_bytes()), before)
-        self.assertEqual(self.cli("workspace", "APP")["ready"][0]["title"], "После замены")
+        self.assertEqual(self.cli("workspace", "APP")["ready"][0]["title"], "After replacement")
 
     def test_refused_database_with_pending_wal_is_not_checkpointed(self):
         """Abrupt exit leaves committed frames that a read-write open would flush on close."""

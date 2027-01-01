@@ -21,10 +21,10 @@ class CatalogTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.base = Path(temp.name)
-        self.root = self.base / "Области #%"
+        self.root = self.base / "Café workspaces #%"
         self.catalog = Catalog(self.root)
         self.projects = self.root / "projects"
-        self.source = self.base / ("Источник #%.db" if os.name == "nt" else "Источник #?%.db")
+        self.source = self.base / ("Résumé source #%.db" if os.name == "nt" else "Résumé source #?%.db")
 
     def error(self, code, fn, *args, **kwargs):
         with self.assertRaises(TrackerError) as caught:
@@ -32,16 +32,16 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(caught.exception.code, code)
 
     def test_isolated_files_and_metadata_only(self):
-        a = self.catalog.create("a", "Первая", actor="Автор")
-        b = self.catalog.create("b", "Вторая")
-        first, second = self.catalog.open("a", actor="Агент"), self.catalog.open("b")
+        a = self.catalog.create("a", "First", actor="Zoë")
+        b = self.catalog.create("b", "Second")
+        first, second = self.catalog.open("a", actor="André"), self.catalog.open("b")
         self.assertEqual(first.path, (self.projects / "A" / "tasks.sqlite3").resolve())
         self.assertNotEqual(first.path, second.path)
         self.assertEqual(first.project, "A")
-        self.assertEqual(first.create_task("A", "Внутренняя")["key"], "A-1")
-        self.assertEqual(second.create_task("B", "Другая")["key"], "B-1")
+        self.assertEqual(first.create_task("A", "Internal work")["key"], "A-1")
+        self.assertEqual(second.create_task("B", "Other work")["key"], "B-1")
         self.assertEqual([e["actor"] for e in first.list_events(after=0)["events"]],
-                         ["Автор", "Агент"])
+                         ["Zoë", "André"])
         self.assertEqual([t["key"] for t in second.list_tasks()["tasks"]], ["B-1"])
         with self.assertRaises(TrackerError):
             second.get_task("A-1")
@@ -53,19 +53,19 @@ class CatalogTest(unittest.TestCase):
     def test_longest_active_binding_and_archive(self):
         path = str(self.base)
         nested = str(self.base / "src")
-        self.catalog.create("A", "Первый", directory=path)
-        self.catalog.create("B", "Второй", directory=nested)
+        self.catalog.create("A", "First", directory=path)
+        self.catalog.create("B", "Second", directory=nested)
         self.assertEqual(self.catalog.list(nested + "/child")["matched_project"], "B")
         self.assertEqual(self.catalog.list(nested + "-old")["matched_project"], "A")
         self.assertIsNone(self.catalog.list(path + "-old")["matched_project"])
         self.error("invalid", self.catalog.list, "relative")
         self.error("invalid", self.catalog.list, include_archived=1)
-        self.catalog.update("b", 1, archived=True, actor="Редактор")
-        self.assertEqual(self.catalog.open("B").list_events()["events"][0]["actor"], "Редактор")
+        self.catalog.update("b", 1, archived=True, actor="Renée")
+        self.assertEqual(self.catalog.open("B").list_events()["events"][0]["actor"], "Renée")
         self.assertEqual(self.catalog.list(nested, True)["matched_project"], "A")
         self.assertEqual([p["key"] for p in self.catalog.list()["projects"]], ["A"])
-        self.error("conflict", self.catalog.create, "b", "Занято")
-        self.error("conflict", self.catalog.create, "c", "Занято", directory=nested + "/.")
+        self.error("conflict", self.catalog.create, "b", "Taken")
+        self.error("conflict", self.catalog.create, "c", "Taken", directory=nested + "/.")
         self.error("conflict", self.catalog.update, "a", 1, directory=nested)
         self.error("conflict", self.catalog.update, "B", 1, archived=False)
         self.catalog.update("B", 2, archived=False)
@@ -73,13 +73,13 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(self.catalog.update("A", 1, directory=nested)["directory"], nested)
 
     def test_no_implicit_creation_or_path_traversal(self):
-        for key in ("..", "A/B", "a-1", "../X", str(self.base), "АБВ"):
+        for key in ("..", "A/B", "a-1", "../X", str(self.base), "\u0410\u0411\u0412"):
             self.error("invalid", self.catalog.open, key)
-            self.error("invalid", self.catalog.update, key, 1, name="Ошибка")
-            self.error("invalid", self.catalog.create, key, "Ошибка")
+            self.error("invalid", self.catalog.update, key, 1, name="Invalid")
+            self.error("invalid", self.catalog.create, key, "Invalid")
         self.assertEqual(self.catalog.list()["projects"], [])
         self.error("not_found", self.catalog.open, "NEW")
-        self.error("not_found", self.catalog.update, "NEW", 1, name="Нет")
+        self.error("not_found", self.catalog.update, "NEW", 1, name="Missing")
         self.assertFalse(self.root.exists())
         self.error("invalid", self.catalog.create, "A", "")
         self.assertFalse((self.projects / "A").exists())
@@ -103,7 +103,7 @@ class CatalogTest(unittest.TestCase):
                 self.error("wrong_project", self.catalog.open, "A")
                 db.execute("DROP INDEX only_project")
                 for key in ("B", "A"):
-                    db.execute("INSERT INTO projects VALUES(?,'Проект',NULL,'blue',0,1,'','')",
+                    db.execute("INSERT INTO projects VALUES(?,'Project',NULL,'blue',0,1,'','')",
                                (key,))
                     db.commit()
                     self.error("wrong_project", self.catalog.open, "A")
@@ -111,7 +111,7 @@ class CatalogTest(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "Symbolic link creation requires privileges on Windows")
     def test_reject_links_at_each_level_and_sqlite_sidecars(self):
-        self.catalog.create("A", "Первая")
+        self.catalog.create("A", "First")
         folder = self.projects / "A"
         db = folder / "tasks.sqlite3"
         for path in (self.root, self.projects, folder, db):
@@ -158,16 +158,16 @@ class CatalogTest(unittest.TestCase):
         db.executescript(SCHEMA)
         for key, archived in (("A", 0), ("B", 1)):
             db.execute("INSERT INTO projects VALUES(?,?,?,'blue',?,3,'t1','t2')",
-                       (key, f"Проект {key}", str(self.base / key), archived))
-            db.execute("""INSERT INTO tasks VALUES(?,?,4,?,?,'done','high','Автор','[]','',
-                          'Агент',?,7,'t3','t4')""",
-                       (f"{key}-4", key, f"Задача {key}", f"secret-{key}", archived))
-        db.executemany("INSERT INTO events VALUES(?,?,?,'Агент',?,?,'t5')", [
+                       (key, f"Project {key}", str(self.base / key), archived))
+            db.execute("""INSERT INTO tasks VALUES(?,?,4,?,?,'done','high','Zoë','[]','',
+                          'André',?,7,'t3','t4')""",
+                       (f"{key}-4", key, f"Task {key}", f"secret-{key}", archived))
+        db.executemany("INSERT INTO events VALUES(?,?,?,'André',?,?,'t5')", [
             (1, "A", None, "project_created", "{}"),
             (4, "B", None, "project_created", "{}"),
             (7, "B", "B-4", "task_created", "{}"),
             (13, "A", "A-4", "task_created", "{}"),
-            (42, "B", "B-4", "comment", '{"text":"Секрет B"}'),
+            (42, "B", "B-4", "comment", '{"text":"Private note B"}'),
         ])
         db.commit()
         return db
@@ -194,7 +194,7 @@ class CatalogTest(unittest.TestCase):
                     self.assertEqual(new, old)
             for file in tracker.path.parent.iterdir():
                 self.assertNotIn(f"secret-{other}".encode(), file.read_bytes())
-        self.assertEqual(self.catalog.open("A").create_task("A", "Следующая")["key"], "A-5")
+        self.assertEqual(self.catalog.open("A").create_task("A", "Next")["key"], "A-5")
         self.assertEqual(self.catalog.open("B").get_task("B-4")["comments"], 1)
         self.error("conflict", self.catalog.migrate, self.source)
 
@@ -203,15 +203,15 @@ class CatalogTest(unittest.TestCase):
 
         def open_while_writing(path):
             if path.parent.name == "B":
-                db.execute("UPDATE tasks SET title='Новое' WHERE project='B'")
+                db.execute("UPDATE tasks SET title='New title' WHERE project='B'")
                 db.commit()
             return Tracker(path)
 
         with patch("local_tasks.catalog.Tracker", side_effect=open_while_writing):
             self.catalog.migrate(self.source)
-        self.assertEqual(self.catalog.open("B").get_task("B-4")["title"], "Задача B")
+        self.assertEqual(self.catalog.open("B").get_task("B-4")["title"], "Task B")
         written = db.execute("SELECT title FROM tasks WHERE project='B'").fetchone()[0]
-        self.assertEqual(written, "Новое")
+        self.assertEqual(written, "New title")
 
     def test_migration_rejects_corrupt_sources(self):
         self.error("not_found", self.catalog.migrate, self.source)
@@ -245,7 +245,7 @@ class CatalogTest(unittest.TestCase):
 
     def test_no_partial_migration_on_conflicts_or_publish_failure(self):
         self.legacy()
-        self.catalog.create("C", "Существующий", directory=str(self.base / "B"))
+        self.catalog.create("C", "Existing project", directory=str(self.base / "B"))
         self.catalog.update("C", 1, archived=True)
         self.error("conflict", self.catalog.migrate, self.source)
         self.assertFalse((self.projects / "A").exists())
@@ -256,13 +256,13 @@ class CatalogTest(unittest.TestCase):
         def fail_second(path, target):
             if path.name == "B":
                 self.assertTrue((self.projects / "A").is_dir())
-                raise OSError("Сбой при публикации")
+                raise OSError("Failed to publish project")
             return rename(path, target)
 
         with patch.object(Path, "rename", fail_second):
             self.error("storage", self.catalog.migrate, self.source)
         self.assertEqual([p.name for p in self.projects.iterdir() if p.is_dir()], ["C"])
-        self.catalog.create("B", "Другой проект")
+        self.catalog.create("B", "Another project")
         self.error("conflict", self.catalog.migrate, self.source)
         self.assertFalse((self.projects / "A").exists())
         self.assertEqual(self.catalog.open("B").list_tasks()["total"], 0)

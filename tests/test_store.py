@@ -15,28 +15,28 @@ class StoreTest(unittest.TestCase):
         root = tempfile.TemporaryDirectory()
         self.addCleanup(root.cleanup)
         self.root = Path(root.name)
-        self.path = self.root / "две папки" / "tasks.sqlite3"
-        self.t = Tracker(self.path, actor="Алиса")
-        self.t.create_project("WEB", "Сайт", directory=str(self.root))
+        self.path = self.root / "Café projects" / "tasks.sqlite3"
+        self.t = Tracker(self.path, actor="Zoë")
+        self.t.create_project("WEB", "Website", directory=str(self.root))
 
     def test_project_boundaries(self):
         self.assertEqual(self.t.list_projects(str(self.root / "server/v1"))["matched_project"], "WEB")
         self.assertIsNone(self.t.list_projects(str(self.root)+"-copy")["matched_project"])
         with self.assertRaises(TrackerError):
-            self.t.create_project("MOB", "Другой проект")
+            self.t.create_project("MOB", "Another project")
         with self.assertRaises(TrackerError):
-            self.t.create_task("API", "Новая")
-        self.assertEqual(self.t.create_task("web", "Новая")["key"], "WEB-1")
+            self.t.create_task("API", "New task")
+        self.assertEqual(self.t.create_task("web", "New task")["key"], "WEB-1")
         self.assertEqual(Tracker(self.path).list_tasks()["total"], 1)
 
     def test_archive_is_reversible(self):
-        self.t.create_task("web", "Сохранить историю")
+        self.t.create_task("web", "Keep the history")
         self.t.update_task("WEB-1", 1, archived=True)
         self.assertEqual(self.t.list_tasks()["total"], 0)
         self.assertEqual(self.t.list_tasks(archived=True)["total"], 1)
         with self.assertRaises(TrackerError):
             self.t.add_comment("WEB-1", "fail")
-        self.assertEqual(self.t.create_task("web", "Вторая")["key"], "WEB-2")
+        self.assertEqual(self.t.create_task("web", "Second")["key"], "WEB-2")
         self.t.update_project("web", 1, archived=True)
         self.assertFalse(self.t.get_context("WEB-2")["ready"])
         self.assertTrue(self.t.get_context("WEB-2")["project_archived"])
@@ -44,7 +44,7 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(self.t.list_tasks()["total"], 0)
         self.assertEqual(len(self.t.list_projects()["projects"]), 0)
         with self.assertRaises(TrackerError):
-            self.t.create_task("web", "Нельзя")
+            self.t.create_task("web", "Invalid")
         with self.assertRaises(TrackerError):
             self.t.update_task("WEB-2", 1, priority="high")
         self.t.update_project("web", 2, archived=False)
@@ -52,13 +52,13 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(self.t.list_tasks()["total"], 2)
 
     def test_search_and_pagination(self):
-        self.t.create_task("web", "Проверить Ёлку", tags=["Баг", "баг"], description="Январь",
-                           priority="high", assignee="Агент", due="2028-02-29")
-        self.t.create_task("web", "Проверить поиск")
-        for match in ({"query":"ёлКУ"}, {"query":"янвАРь"}, {"tag":"БАГ"}, {"assignee":"агент"},
+        self.t.create_task("web", "Check the café", tags=["Résumé", "résumé"], description="Naïve search",
+                           priority="high", assignee="André", due="2028-02-29")
+        self.t.create_task("web", "Check search")
+        for match in ({"query":"CaFÉ"}, {"query":"nAÏvE"}, {"tag":"RÉSUMÉ"}, {"assignee":"andré"},
                       {"priority":"high"}, {"assignee":""}, {"ready": True, "assignee": ""}, {"query":"Web-2"}):
             self.assertEqual(self.t.list_tasks(**match)["total"], 1)
-        self.assertEqual(self.t.get_task("web-1")["tags"], ["Баг"])
+        self.assertEqual(self.t.get_task("web-1")["tags"], ["Résumé"])
         page = self.t.list_tasks(limit=1)
         self.assertEqual(page["next_offset"], 1)
         self.assertIsNone(self.t.list_tasks(limit=1, offset=1)["next_offset"])
@@ -68,11 +68,11 @@ class StoreTest(unittest.TestCase):
         for field, value in [("priority", "critical"), ("status", "lost"), ("tags", "tag"),
                              ("tags", ["tag,tag"]), ("assignee", "x\ny"), ("due", "2027-02-29")]:
             with self.assertRaises(TrackerError):
-                self.t.create_task("WEB", "Ошибка", **{field: value})
-        for key in ["", "BAD-KEY", "1", "Проект", "A"*13, "A\x00B"]:
+                self.t.create_task("WEB", "Invalid", **{field: value})
+        for key in ["", "BAD-KEY", "1", "Café", "A"*13, "A\x00B"]:
             with self.assertRaises(TrackerError):
-                self.t.create_project(key, "Имя")
-        task = self.t.create_task("web", "Валидная")
+                self.t.create_project(key, "Name")
+        task = self.t.create_task("web", "Valid")
         self.assertEqual(task["key"], "WEB-1")
         for field, value in [("created_by","x"), ("archived", 1), ("status", None), ("title", "")]:
             with self.assertRaises(TrackerError):
@@ -80,21 +80,21 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(self.t.board()["revision"], 2)
 
     def test_changes_and_backup(self):
-        self.t.create_task("web", "Сверить ответы")
+        self.t.create_task("web", "Compare responses")
         rev = self.t.board()["revision"]
-        self.t.add_comment("web-1", "Старт", actor="tester")
+        self.t.add_comment("web-1", "Start", actor="tester")
         self.t.update_task("WEB-1", 1, priority="high", actor="coder")
         self.t.update_task("WEB-1", 2, priority="high")
-        with self.assertRaisesRegex(TrackerError, "новая версия"):
-            self.t.update_task("web-1", 1, title="потеря")
+        with self.assertRaisesRegex(TrackerError, "newer version"):
+            self.t.update_task("web-1", 1, title="Lost update")
         task = self.t.get_task("web-1")
-        self.assertEqual([task["title"], task["comments"], task["version"]], ["Сверить ответы",1,2])
+        self.assertEqual([task["title"], task["comments"], task["version"]], ["Compare responses",1,2])
         self.assertEqual(task["history"][0]["data"]["changes"], {"priority":["normal","high"]})
         changes = self.t.list_events(after=rev)["events"]
         self.assertEqual([e["actor"] for e in changes], ["tester","coder"])
         self.assertEqual(self.t.list_events(before=changes[-1]["id"],limit=1)["events"], changes[:1])
         self.assertIsNone(self.t.board(str(rev+2)))
-        backup = self.root / "копия.sqlite3"
+        backup = self.root / "résumé.sqlite3"
         self.t.backup(backup)
         restored = Tracker(backup)
         self.assertNotEqual(self.t.area_id, restored.area_id)
@@ -106,7 +106,7 @@ class StoreTest(unittest.TestCase):
     def test_queue(self):
         for priority, assignee, due in [("urgent","other",""), ("normal","",""), ("high","",""),
                                        ("high","","2027-06-20"), ("high","","2027-06-18")]:
-            self.t.create_task("web", "Тест", priority=priority, assignee=assignee, due=due)
+            self.t.create_task("web", "Test", priority=priority, assignee=assignee, due=due)
         for number in (5,4,3,2):
             self.assertEqual(self.t.claim_task(project="web")["number"], number)
         with self.assertRaises(TrackerError):
@@ -145,10 +145,10 @@ class StoreTest(unittest.TestCase):
         revision = self.t.board()["revision"]
         with patch.object(self.t, "_event", side_effect=RuntimeError("interrupted")):
             with self.assertRaises(RuntimeError):
-                self.t.create_task("web", "Тест отката")
+                self.t.create_task("web", "Rollback test")
         self.assertEqual(self.t.board()["revision"], revision)
         self.assertEqual(self.t.list_tasks()["total"], 0)
-        self.assertEqual(self.t.create_task("web", "После сбоя")["key"], "WEB-1")
+        self.assertEqual(self.t.create_task("web", "After failure")["key"], "WEB-1")
 
     def test_foreign_database_is_not_modified(self):
         for version in (0, 1, 2):
@@ -162,9 +162,9 @@ class StoreTest(unittest.TestCase):
             self.assertEqual(original, path.read_bytes())
 
     def test_event_cursor_and_older_history(self):
-        self.t.create_task("web", "История")
+        self.t.create_task("web", "History")
         for n in range(35):
-            self.t.add_comment("WEB-1", f"отчёт {n}")
+            self.t.add_comment("WEB-1", f"Report {n}")
         recent = self.t.get_task("WEB-1")["history"]
         self.assertEqual(len(recent), 30)
         rest = self.t.list_events(key="WEB-1", before=recent[-1]["id"])

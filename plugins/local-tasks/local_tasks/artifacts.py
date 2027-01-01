@@ -16,7 +16,7 @@ LATEST = """NOT EXISTS (SELECT 1 FROM artifacts newer WHERE newer.task=a.task
 
 def artifact_id(value):
     if not isinstance(value, str) or not re.fullmatch(r"art_[0-9a-f]{32}", value):
-        invalid("Нужен идентификатор версии артефакта.")
+        invalid("Enter an artifact revision ID.")
     return value
 
 
@@ -26,32 +26,32 @@ def manifest(db, key, ids=None):
     if ids is None:
         return [dict(r) for r in db.execute(query + " AND " + LATEST + " ORDER BY name", (key,))]
     if not isinstance(ids, list):
-        invalid("Передайте список версий артефактов.")
+        invalid("Provide a list of artifact revision IDs.")
     result, seen = [], set()
     for item in ids:
         item = artifact_id(item)
         if item in seen:
-            invalid("Версия артефакта указана дважды.")
+            invalid("The same artifact revision appears more than once.")
         seen.add(item)
         row = db.execute(query + " AND id=?", (key, item)).fetchone()
         if not row:
-            raise TrackerError("not_found", "У задачи нет такой версии артефакта.")
+            raise TrackerError("not_found", "This task has no such artifact revision.")
         result.append(dict(row))
     return result
 
 
 def payload(text, data_base64):
     if (text is None) == (data_base64 is None):
-        invalid("Передайте либо text, либо data_base64.")
+        invalid("Provide either text or data_base64.")
     if text is not None:
         try:
             return text.encode("utf-8")
         except (AttributeError, UnicodeError):
-            invalid("Ожидается текст в UTF-8.")
+            invalid("Expected UTF-8 text.")
     try:
         return base64.b64decode(data_base64, validate=True)
     except (binascii.Error, ValueError, TypeError):
-        invalid("Некорректный base64.")
+        invalid("Invalid base64 data.")
 
 
 class Artifacts:
@@ -66,25 +66,25 @@ class Artifacts:
     def publish_bytes(self, key, version, name, data, *, media_type="application/octet-stream",
                       expected_revision=0, actor=None):
         key, actor = identifier(key, task=True), self._actor(actor)
-        name = string(name, "Имя материала", 180)
+        name = string(name, "Artifact name", 180)
         if name in (".", "..") or "/" in name or "\\" in name:
-            invalid("Передайте имя материала без пути.")
-        media_type = string(media_type, "Тип материала", 100)
+            invalid("Specify an artifact name without a path.")
+        media_type = string(media_type, "Media type", 100)
         if not re.fullmatch(r"[a-zA-Z0-9.+_-]+/[a-zA-Z0-9.+_-]+", media_type):
-            invalid("Укажите MIME-тип без параметров, например text/plain.")
+            invalid("Use a MIME type without parameters, such as text/plain.")
         integer(expected_revision, "expected_revision", 0)
         if not isinstance(data, bytes) or len(data) > MAX_BYTES:
-            invalid("Размер материала не должен превышать 16 МиБ.")
+            invalid("An artifact revision cannot exceed 16 MiB.")
         digest = hashlib.sha256(data).hexdigest()
         with self._db(write=True) as db:
             task = self._writable(db, key, version)
             self._owner(task, actor)
             if task["status"] == "done":
-                raise TrackerError("closed", "Сначала откройте задачу повторно.")
+                raise TrackerError("closed", "Reopen the task first.")
             current = db.execute("SELECT coalesce(max(revision),0) FROM artifacts WHERE task=? AND name=?",
                                  (key, name)).fetchone()[0]
             if current != expected_revision:
-                raise TrackerError("conflict", "Версия материала изменилась.",
+                raise TrackerError("conflict", "The artifact revision has changed.",
                                    current_revision=current)
             stamp, ref = now(), "art_" + uuid4().hex
             db.execute(f"INSERT INTO artifacts({META},body) VALUES(?,?,?,?,?,?,?,?,?,?)",
@@ -106,7 +106,7 @@ class Artifacts:
             args.append(key)
         if name is not None:
             conditions.append("name=?")
-            args.append(string(name, "Имя материала", 180))
+            args.append(string(name, "Artifact name", 180))
         if boolean(latest):
             conditions.append(LATEST)
         where = " WHERE " + " AND ".join(conditions) if conditions else ""
@@ -122,11 +122,11 @@ class Artifacts:
         with self._db() as db:
             row = db.execute(f"SELECT {META}, body FROM artifacts WHERE id=?", (artifact_id(id),)).fetchone()
             if not row:
-                raise TrackerError("not_found", "Версия материала не найдена.")
+                raise TrackerError("not_found", "Artifact revision not found.")
             meta = dict(row)
             data = meta.pop("body")
             if hashlib.sha256(data).hexdigest() != meta["sha256"]:
-                raise TrackerError("storage", "Контрольная сумма материала не совпадает.")
+                raise TrackerError("storage", "The artifact checksum does not match.")
             return meta, data
 
     def get_artifact(self, id, *, offset=0, limit=CHUNK):
@@ -134,7 +134,7 @@ class Artifacts:
         integer(limit, "limit", 1, CHUNK)
         meta, data = self.artifact_bytes(id)
         if offset > len(data):
-            invalid("Смещение больше размера материала.")
+            invalid("The offset exceeds the artifact size.")
         part = data[offset:offset+limit]
         end = offset + len(part)
         item = dict(meta, offset=offset, next_offset=end if end < len(data) else None)

@@ -5,14 +5,17 @@ from collections import defaultdict, deque
 from .model import TASKS, TrackerError, record
 from .workflow import REPORTS, state_of
 
-STAGES = {"todo": "Очередь", "in_progress": "В работе", "review": "Проверка", "done": "Готово"}
+# AI Office validates this exact wire value for "blocks" in team_state.LINKS.
+AI_OFFICE_BLOCKS = "\u0431\u043b\u043e\u043a\u0438\u0440\u0443\u0435\u0442"
+
+STAGES = {"todo": "Queued", "in_progress": "In progress", "review": "In review", "done": "Done"}
 LABELS = {
-    "task_created": "Создана", "task_claimed": "Взята в работу", "task_updated": "Обновлена",
-    "task_finished": "Завершена", "task_handed_off": "Передана", "task_reviewed": "На проверке",
-    "task_released": "Освобождена", "task_recovered": "Возвращена оператором",
-    "task_reopened": "Открыта повторно", "dependency_added": "Добавлена зависимость",
-    "dependency_removed": "Снята зависимость", "prerequisite_changed": "Изменилась предпосылка",
-    "artifact_published": "Опубликован материал", "comment": "Заметка",
+    "task_created": "Created", "task_claimed": "Claimed", "task_updated": "Updated",
+    "task_finished": "Completed", "task_handed_off": "Handed off", "task_reviewed": "Submitted for review",
+    "task_released": "Released", "task_recovered": "Returned to the queue by an operator",
+    "task_reopened": "Reopened", "dependency_added": "Dependency added",
+    "dependency_removed": "Dependency removed", "prerequisite_changed": "Prerequisite changed",
+    "artifact_published": "Artifact published", "comment": "Comment",
 }
 
 
@@ -50,24 +53,24 @@ def snapshot(tracker):
                 interruptions[key] = data.get("reason") or data.get("summary", "")
             history[key].append({"at": row["created_at"], "state": data["state"],
                                  "text": event_text(row, data)})
-        edges = [{"from": r["requires"], "to": r["task"], "type": "блокирует",
-                  "reason": r["reason"] or f'Нужен результат {r["requires"]}'}
+        edges = [{"from": r["requires"], "to": r["task"], "type": AI_OFFICE_BLOCKS,
+                  "reason": r["reason"] or f'Requires the result of {r["requires"]}'}
                  for r in db.execute("SELECT * FROM dependencies ORDER BY task,requires")
                  if r["task"] in keys and r["requires"] in keys]
-    name = project["name"] + (" · Архив" if project["archived"] else "")
+    name = project["name"] + (" · Archived" if project["archived"] else "")
     result = {"project": name, "tasks": [], "agents": [], "links": edges, "questions": []}
     for task in tasks:
         key, state = task["key"], state_of(task)
         report = reports.get(key, {})
         note = report.get("summary", "")[:360]
         if key in interruptions:
-            note = ("Возврат · " + interruptions[key])[:360]
+            note = ("Returned · " + interruptions[key])[:360]
         stage = STAGES[task["status"]]
         if state == "block":
-            stage = "Ожидание"
-            note = "Ждёт " + ", ".join(task["blocked_by"])
+            stage = "Blocked"
+            note = "Waiting for " + ", ".join(task["blocked_by"])
         if task["archived"] or project["archived"]:
-            stage = "Проект в архиве" if project["archived"] else "Архив"
+            stage = "Project archived" if project["archived"] else "Archived"
         changes = list(history[key])
         # A clock adjustment must not make the external timeline run backwards.
         while len(changes) > 1 and any(a["at"] > b["at"] for a, b in zip(changes, changes[1:])):
@@ -77,7 +80,7 @@ def snapshot(tracker):
                                 "history": changes})
         if task["assignee"] and state != "done" and not project["archived"]:
             result["agents"].append({"name": task["assignee"], "task": key, "state": state,
-                                     "role": "Проверяющий" if task["status"] == "review" else "Исполнитель",
+                                     "role": "Reviewer" if task["status"] == "review" else "Assignee",
                                      "activity": stage})
     return result
 
@@ -86,5 +89,6 @@ def markdown(snapshot):
     body = json.dumps(snapshot, ensure_ascii=False, indent=2).replace("`", "\\u0060")
     text = "```team-dashboard\n" + body + "\n```"
     if len(text.encode("utf-8")) + 1 > 2 * 1024 * 1024:
-        raise TrackerError("too_large", "Снимок превышает лимит AI Office 2 МиБ. Используйте JSON без --markdown.")
+        raise TrackerError("too_large", "The snapshot exceeds the 2 MiB AI Office limit. "
+                                        "Omit --markdown to export JSON.")
     return text
