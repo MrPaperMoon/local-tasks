@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1440" height="480" viewBox="0 0 1440 480" role="img" aria-labelledby="title desc">
+  <title id="title">Локальные задачи</title>
+  <desc id="desc">Один проект хранится в одном файле SQLite. Когда аналитик завершает APP-1, разработчик получает в APP-2 ссылку на ту же редакцию api.json.</desc>
+  <defs>
+    <radialGradient id="light" cx=".7" cy=".46" r=".65">
+      <stop stop-color="#413985"/>
+      <stop offset=".56" stop-color="#2c2c54"/>
+      <stop offset="1" stop-color="#202538"/>
+    </radialGradient>
+    <pattern id="grid" width="112" height="52" patternUnits="userSpaceOnUse">
+      <path d="M0 0l112 52M112 0L0 52" fill="none" stroke="#b3aaff" stroke-opacity=".11"/>
+    </pattern>
+    <linearGradient id="fade">
+      <stop stop-color="#202538"/>
+      <stop offset=".32" stop-color="#202538"/>
+      <stop offset=".6" stop-color="#202538" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="base">
+      <stop stop-color="#6353ce"/>
+      <stop offset=".47" stop-color="#8b7bfa"/>
+      <stop offset=".54" stop-color="#5949bc"/>
+      <stop offset="1" stop-color="#5240b4"/>
+    </linearGradient>
+    <linearGradient id="deck" x2=".82" y2="1">
+      <stop stop-color="#9e96f5"/>
+      <stop offset="1" stop-color="#7664ea"/>
+    </linearGradient>
+    <linearGradient id="shell" x2="0" y2="1">
+      <stop stop-color="#efedff"/>
+      <stop offset="1" stop-color="#aaa0ff"/>
+    </linearGradient>
+    <linearGradient id="screen" x2=".82" y2="1">
+      <stop stop-color="#3e396b"/>
+      <stop offset=".55" stop-color="#202538"/>
+      <stop offset="1" stop-color="#292754"/>
+    </linearGradient>
+    <linearGradient id="paper" x2=".26" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#e3e0ff"/>
+    </linearGradient>
+    <linearGradient id="beam" x2="0" y2="1">
+      <stop stop-color="#ada2ff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ada2ff" stop-opacity=".22"/>
+    </linearGradient>
+    <path id="route" d="M753 219C828 219 802 174 884 174H1074C1134 174 1111 219 1154 219H1165"/>
+    <path id="star" d="M0-16Q2-2 16 0Q2 2 0 16Q-2 2-16 0Q-2-2 0-16"/>
+    <path id="plinth" d="M-111 54l94-41q17-7 34 0l94 41q17 8 0 16l-94 41q-17 7-34 0l-94-41q-17-8 0-16Z"/>
+    <g id="station">
+      <use xlink:href="#plinth" y="26" fill="#171936" opacity=".64"/>
+      <path d="M-119.5 62v16q0 5 8.5 8l94 41q17 7 34 0l94-41q8.5-3 8.5-8V62Z" fill="url(#base)"/>
+      <use xlink:href="#plinth" fill="url(#deck)" stroke="#ada4ff" stroke-width="2"/>
+      <path d="M-98 57l49-29L87 49 14 90q-12 6-24 1l-88-28q-7-3 0-6" fill="#392b95" opacity=".6"/>
+      <path d="M-93 43v-83q0-19 20-23L29-84q10-2 18 2l27 14L-48 75l-34-16q-11-6-11-16Z" fill="url(#deck)"/>
+      <path d="M-91-50q4-10 18-13L29-84q10-2 18 2l27 14L-60-35Z" fill="#c5bfff"/>
+      <path d="M-85 19v23m7-19v23m7-19v23" fill="none" stroke="#5646b9" stroke-width="3" stroke-linecap="round"/>
+      <g transform="translate(-63 -46) skewY(-11)">
+        <rect width="146" height="124" rx="21" fill="url(#shell)" stroke="#dfdaff" stroke-width="2"/>
+        <rect x="11" y="12" width="124" height="88" rx="14" fill="url(#screen)" stroke="#9488e5" stroke-width="2"/>
+        <path d="M25 16h56L25 96q-10 0-10-11V27q0-11 10-11" fill="white" opacity=".045"/>
+        <path d="M101 112h21" stroke="#6254db" stroke-width="5" stroke-linecap="round"/>
+        <circle cx="25" cy="112" r="4" fill="#5443b6"/>
+      </g>
+    </g>
+  </defs>
+
+  <rect width="1440" height="480" fill="url(#light)"/>
+  <rect width="1440" height="480" fill="url(#grid)"/>
+  <rect width="1440" height="480" fill="url(#fade)"/>
+
+  <g transform="translate(68 62)">
+    <rect width="96" height="96" rx="25" fill="#6254db"/>
+    <path stroke="#ffffff" stroke-width="12" stroke-linecap="round" d="M26 29v38m22-38v24m22-24v10"/>
+  </g>
+  <g font-family="Arial, Liberation Sans, Helvetica, sans-serif">
+    <g font-size="80" font-weight="700" letter-spacing="-1.8" fill="#fff">
+      <text x="64" y="256" textLength="450" lengthAdjust="spacingAndGlyphs">Локальные</text>
+      <text x="64" y="338" textLength="269" lengthAdjust="spacingAndGlyphs">задачи</text>
+    </g>
+    <text x="68" y="412" font-size="28" textLength="445" lengthAdjust="spacingAndGlyphs" fill="#d3d2ee">Один проект — один файл SQLite</text>
+  </g>
+
+  <g fill="none" stroke="#70e5bc">
+    <use xlink:href="#route" stroke-width="6"/>
+    <use xlink:href="#route" stroke-width="21" opacity=".08"/>
+    <path d="M1144 201l23 18-23 18" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <use xlink:href="#station" x="695" y="218"/>
+  <path d="M676 222l19 17 39-48" fill="none" stroke="#70e5bc" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <use xlink:href="#station" transform="translate(1265 218) scale(-1 1)"/>
+  <path d="M1234 196l-17 13 17 19m29-33-17 45m29-34 17 19-17 13" fill="none" stroke="#efedff" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+
+  <g transform="translate(979 345)" stroke="#bfafff">
+    <path fill="url(#beam)" d="M-72-65H72L49 0Q0 25-49 0Z" stroke="none"/>
+    <ellipse rx="96" ry="40" stroke-opacity=".33" stroke-dasharray="4 8" stroke-width="2" fill="none"/>
+    <ellipse rx="73" ry="28" stroke-opacity=".50" fill="#8a82ff" fill-opacity=".10"/>
+    <ellipse rx="49" ry="16" stroke="none" fill="#b3aaff" fill-opacity=".25"/>
+  </g>
+  <path d="M932 301v16m26-8v19m33-34v16m24-23v16" stroke="#c2b8ff" stroke-width="3" stroke-linecap="round" stroke-dasharray="5 8" opacity=".72"/>
+  <g transform="translate(979 188) rotate(-7)">
+    <path d="M-81-78q0-18 18-18h98l46 46V78q0 18-18 18H-63q-18 0-18-18Z" fill="url(#paper)"/>
+    <path d="M35-96l46 46H51q-16 0-16-16Z" fill="#aaa1ff"/>
+    <path d="M-15-50q-12 0-12 12v8q0 13-12 13 12 0 12 13v8q0 12 12 12M15-50q12 0 12 12v8q0 13 12 13-12 0-12 13v8q0 12-12 12"
+          fill="none" stroke="#6254db" stroke-width="8" stroke-linecap="round"/>
+    <text y="62" text-anchor="middle" font-family="Menlo, Consolas, monospace" font-size="27" font-weight="700" fill="#262346">api.json</text>
+  </g>
+  <g fill="#d9d4ff">
+    <use xlink:href="#star" x="856" y="102"/>
+    <use xlink:href="#star" x="1108" y="259"/>
+    <use xlink:href="#star" transform="translate(1130 242) scale(.45)"/>
+    <use xlink:href="#star" transform="translate(835 125) scale(.46)"/>
+  </g>
+  <g text-anchor="middle">
+    <g font-family="Menlo, Consolas, monospace" font-size="31" font-weight="700" fill="#fff">
+      <text x="695" y="390">APP-1</text>
+      <text x="1265" y="390">APP-2</text>
+    </g>
+    <g font-family="Arial, Liberation Sans, Helvetica, sans-serif" font-size="25" fill="#d9d6f5">
+      <text x="695" y="425">Аналитик</text>
+      <text x="1265" y="425">Разработчик</text>
+    </g>
+  </g>
+</svg>
