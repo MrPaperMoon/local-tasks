@@ -79,7 +79,7 @@ class WebTest(unittest.TestCase):
                          {"unchanged": True})
         self.db.claim_task()
         for method in ("create_task", "claim_task", "update_task", "add_comment", "report_task",
-                       "publish_artifact", "set_dependency", "release_task", "reopen_task"):
+                       "publish_artifact", "set_dependency", "set_relation", "release_task", "reopen_task"):
             self.http("/p/APP/api/" + method, {}, status=403)
         current = self.http("/p/APP/api/board", headers=cached)
         self.assertEqual(current["tasks"][0]["assignee"], "dev")
@@ -88,6 +88,26 @@ class WebTest(unittest.TestCase):
         self.assertEqual(self.http("/p/APP/api/get_context", {"key": "APP-1"})["artifacts"], [asset])
         self.assertEqual(self.http("/p/APP/api/list_artifacts", {})["artifacts"], [asset])
         self.http("/p/APP/api/download", {"id": asset["id"], "path": "/tmp"}, status=400)
+
+    def test_project_views_read_link_context_and_notifications_without_actor_override(self):
+        self.db.create_task("APP", "Root")
+        self.db.create_task("APP", "Check", parent="APP-1", related_to=["APP-1"], depends_on=["APP-1"])
+        self.db.claim_task(key="APP-1")
+        root = self.http("/p/APP/api/get_context", {"key": "APP-1"})
+        self.assertEqual([child["key"] for child in root["children"]], ["APP-2"])
+        child = self.http("/p/APP/api/get_context", {"key": "APP-2"})
+        self.assertEqual(child["parent"]["key"], "APP-1")
+        self.assertEqual(child["related_to"][0]["key"], "APP-1")
+        self.assertEqual(child["unavailable_actions"]["claim"]["blocked_by"], ["APP-1"])
+        self.db.report_task("APP-1", 2, "Ready", "Checked")
+        page = self.http("/p/APP/api/list_notifications", {"after": child["cursor"]})
+        notice, = page["notifications"]
+        self.assertEqual((notice["key"], notice["kind"], notice["recipient"]), ("APP-2", "ready", ""))
+        self.assertEqual(page["next_after"], self.db.workspace()["cursor"])
+        self.http("/p/APP/api/list_notifications", {"actor": "someone-else"}, status=400)
+        self.http("/p/APP/api/get_context", {"key": "APP-2", "actor": "dev"}, status=400)
+        self.catalog.create("LIB", "Library")
+        self.assertEqual(self.http("/p/LIB/api/list_notifications", {})["notifications"], [])
 
     def test_catalog_and_isolation(self):
         project = self.http("/api/projects", {"key": "DOC", "name": "Articles"}, status=201)

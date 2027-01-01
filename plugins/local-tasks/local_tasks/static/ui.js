@@ -43,6 +43,7 @@ export const events = {
   task_handed_off:'Task handed off', task_reviewed:'Sent for review', task_released:'Task released',
   task_recovered:'Operator returned the task to the queue', task_reopened:'Task reopened',
   dependency_added:'Dependency added', dependency_removed:'Dependency removed',
+  relation_added:'Task link added', relation_removed:'Task link removed',
   prerequisite_changed:'Prerequisite changed', artifact_published:'Artifact published', comment:'Comment',
 }
 export const status = task => task.archived || task.project_archived ? 'archive' : task.status === 'review' ? 'review'

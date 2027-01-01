@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import getpass
+import hashlib
 import json
 import os
 import sqlite3
@@ -13,11 +14,41 @@ from .model import (EVENTS, NOT_READY, PRIORITIES, PROJECT_FIELDS, V2_TABLES,
                     default_root, directory_path, encode, identifier, integer, invalid,
                     now, record, string, validate)
 from .artifacts import Artifacts
+from .relations import Relations
 from .storage import database_file, inspect_database
 from .workflow import HISTORY, Workflow, state_of
 
 
-class Tracker(Workflow, Artifacts):
+def _task_keys(values):
+    if values is None:
+        return []
+    if not isinstance(values, list):
+        invalid("Provide a list of task keys.")
+    return [identifier(ref, task=True) for ref in values]
+
+
+def _creation_request(db, scope, fields, dependencies, parent, related):
+    """Compare the original inputs, never a task's mutable current fields."""
+    db.execute("""CREATE TABLE IF NOT EXISTS task_creations (
+        project TEXT NOT NULL REFERENCES projects(key),
+        actor TEXT NOT NULL,
+        request_id TEXT NOT NULL,
+        fingerprint BLOB NOT NULL,
+        task TEXT NOT NULL REFERENCES tasks(key),
+        PRIMARY KEY (project, actor, request_id)
+    )""")
+    # Link order does not matter. Tags keep their display order after normalization.
+    payload = dict(fields, depends_on=sorted(dependencies), parent=parent, related_to=sorted(related))
+    fingerprint = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False,
+                                            separators=(",", ":")).encode("utf-8")).digest()
+    match = db.execute("""SELECT fingerprint,task FROM task_creations
+                          WHERE project=? AND actor=? AND request_id=?""", scope).fetchone()
+    if match and match["fingerprint"] != fingerprint:
+        raise TrackerError("conflict", "This request ID was already used with different task details.")
+    return fingerprint, match["task"] if match else None
+
+
+class Tracker(Workflow, Artifacts, Relations):
     def __init__(self, path=None, actor=None, *, project=None, create=True):
         self.project = identifier(project) if project is not None else None
         if path is None:
@@ -196,18 +227,24 @@ class Tracker(Workflow, Artifacts):
         return result
 
     def create_task(self, project, title, *, description="", status="todo", priority="normal",
-                    assignee="", tags=None, due="", depends_on=None, actor=None):
+                    assignee="", tags=None, due="", depends_on=None, request_id=None,
+                    parent=None, related_to=None, actor=None):
         project, actor = identifier(project), self._actor(actor)
         if status != "todo":
             invalid("New tasks start in the queue. Use claim_task to start work.")
-        if depends_on is None:
-            depends_on = []
-        if not isinstance(depends_on, list):
-            invalid("Provide a list of task keys.")
-        parents = [identifier(ref, task=True) for ref in depends_on]
+        dependencies = _task_keys(depends_on)
+        parent = identifier(parent, task=True) if parent is not None else None
+        related = _task_keys(related_to)
+        if request_id is not None:
+            request_id = string(request_id, "Request ID", 128)
         fields = validate(dict(title=title, description=description, status=status, priority=priority,
                                assignee=assignee, tags=[] if tags is None else tags, due=due), TASK_FIELDS)
         with self._db(write=True) as db:
+            if request_id is not None:
+                scope = project, actor, request_id
+                fingerprint, original = _creation_request(db, scope, fields, dependencies, parent, related)
+                if original:
+                    return {**self._get(db, original, True), "replayed": True}
             self._active_project(db, project)
             # Numbers are never recycled. Archiving does not remove rows.
             number = db.execute("SELECT coalesce(max(number),0)+1 FROM tasks WHERE project=?",
@@ -219,13 +256,20 @@ class Tracker(Workflow, Artifacts):
                          :assignee,:tags,:due,:actor,:stamp,:stamp)""",
                        dict(fields, key=key, project=project, number=number, tags=encode(fields["tags"]),
                             actor=actor, stamp=stamp))
+            if request_id is not None:
+                db.execute("""INSERT INTO task_creations(project,actor,request_id,fingerprint,task)
+                              VALUES(?,?,?,?,?)""", (*scope, fingerprint, key))
             item = self._get(db, key, True)
-            for ref in parents:
+            for ref in dependencies:
                 self._add_edge(db, item, ref, "", actor, stamp)
             self._event(db, project, key, actor, "task_created", fields, stamp)
-            for ref in parents:
+            for ref in dependencies:
                 self._edge_event(db, item, ref, "", actor, stamp, "dependency_added")
-            return self._get(db, key, True)
+            self._initial_relations(db, item, parent, related, actor, stamp)
+            result = self._get(db, key, True)
+            if request_id is not None:
+                result["replayed"] = False
+            return result
 
     def _update(self, db, current, version, fields, actor, kind, details=None):
         # Called under BEGIN IMMEDIATE, so the checked version cannot change mid-edit.
@@ -281,10 +325,8 @@ class Tracker(Workflow, Artifacts):
         reason = string(reason, "Reason", 2000, multiline=True)
         with self._db(write=True) as db:
             task = self._writable(db, key, version)
-            if task["status"] != "done":
-                invalid("Only completed tasks can be reopened.")
+            self._check_reopen(db, task)
             fields = {"status": "todo", "assignee": ""}
-            self._guard_parent(db, task, fields)
             item = self._update(db, task, version, fields, actor, "task_reopened", {"reason": reason})
             self._notify_dependents(db, item, actor, item["updated_at"])
             return item

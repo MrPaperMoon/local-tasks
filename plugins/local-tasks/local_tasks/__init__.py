@@ -3,5 +3,5 @@ from .model import TrackerError
 from .store import Tracker
 from .catalog import Catalog
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 __all__ = ["Catalog", "Tracker", "TrackerError"]

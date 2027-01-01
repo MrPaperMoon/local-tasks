@@ -14,6 +14,7 @@ LABELS = {
     "task_finished": "Completed", "task_handed_off": "Handed off", "task_reviewed": "Submitted for review",
     "task_released": "Released", "task_recovered": "Returned to the queue by an operator",
     "task_reopened": "Reopened", "dependency_added": "Dependency added",
+    "relation_added": "Task link added", "relation_removed": "Task link removed",
     "dependency_removed": "Dependency removed", "prerequisite_changed": "Prerequisite changed",
     "artifact_published": "Artifact published", "comment": "Comment",
 }
@@ -24,6 +25,9 @@ def event_text(row, data):
     detail = data.get("summary") or data.get("reason") or data.get("text") or data.get("requires")
     if kind == "artifact_published":
         detail = f'{data["name"]} v{data["revision"]}'
+    if kind in ("relation_added", "relation_removed") and data.get("target") and data.get("relation"):
+        label = "Parent" if data["relation"] == "parent" else "Related task"
+        detail = f'{label} {data["target"]}'
     prefix = f'{row["actor"]} · {LABELS.get(kind, kind)}'
     return prefix + (" · " + detail[:240] if detail else "")
 

@@ -72,6 +72,123 @@ class ClientsTest(unittest.TestCase):
         client.start()
         return client
 
+    def test_codex_snippet_matches_json_and_launches_the_same_project(self):
+        self.cli("init", "APP", "App")
+        for actor in ('Builder "alpha" \\ 🧩', "-qa", "--help", "--"):
+            with self.subTest(actor=actor):
+                self.check_config_launch(actor)
+
+    def check_config_launch(self, actor):
+        before = set(self.cwd.iterdir())
+        result = subprocess.check_output(
+            [sys.executable, str(ROOT/"tasks"), "config", "APP", f"--actor={actor}", "--format", "codex"],
+            cwd=self.cwd, env=self.env, encoding="utf-8", timeout=10)
+        self.assertEqual(set(self.cwd.iterdir()), before)
+        if sys.version_info >= (3, 11):
+            import tomllib
+            spec = tomllib.loads(result)["mcp_servers"]["local-tasks"]
+        else:
+            header, *lines = result.splitlines()
+            self.assertEqual(header, "[mcp_servers.local-tasks]")
+            spec = {k: json.loads(v) for k, v in (line.split(" = ", 1) for line in lines)}
+        expected = self.cli("config", "APP", f"--actor={actor}")["mcpServers"]["local-tasks"]
+        self.assertEqual(spec, expected)
+        client = self.client(spec)
+        client.start()
+        snapshot = client.call("workspace")
+        self.assertEqual((snapshot["project"], snapshot["actor"]), ("APP", actor))
+
+    def test_cli_rejects_multiple_parents_or_request_ids_before_creating(self):
+        self.cli("init", "APP", "App")
+        self.cli("add", "APP", "Root")
+        self.cli("add", "APP", "Other")
+        before = self.cli("workspace", "APP")["cursor"]
+        for field, first, second in (("--parent", "APP-1", "APP-2"), ("--request-id", "a", "b")):
+            error = self.cli("add", "APP", "Child", field, first, field, second, success=False)["error"]
+            self.assertEqual(error["code"], "invalid")
+            self.assertIn(field, error["message"])
+        self.assertEqual(self.cli("workspace", "APP")["cursor"], before)
+        child = self.cli("add", "APP", "Child", "--parent", "APP-1", "--request-id", "a")
+        self.assertEqual((child["key"], child["replayed"]), ("APP-3", False))
+
+    def test_literal_double_dash_actor_and_request_id_survive_transport_change(self):
+        self.cli("init", "APP", "App")
+        self.env["LOCAL_TASKS_ACTOR"] = "--"
+        spec = self.cli("config", "APP")["mcpServers"]["local-tasks"]
+        client = self.client(spec)
+        client.start()
+        self.assertEqual(client.call("workspace")["actor"], "--")
+        created = client.call("create_task", title="Check", request_id="--")
+        del self.env["LOCAL_TASKS_ACTOR"]
+        replay = self.cli("add", "APP", "Check", "--actor=--", "--request-id=--")
+        self.assertEqual(replay, {**created, "replayed": True})
+        self.assertEqual(client.call("list_tasks")["total"], 1)
+
+    def test_retry_across_cli_and_mcp_with_all_three_link_types(self):
+        self.cli("init", "APP", "App")
+        self.cli("add", "APP", "Root")
+        self.cli("add", "APP", "Other")
+        first = self.agent("planner")
+        request = dict(title="Test", parent="APP-1", depends_on=["APP-2"],
+                       related_to=["APP-1"], request_id="same-request")
+        created = first.call("create_task", **request)
+        self.assertFalse(created["replayed"])
+        before = first.call("workspace")["cursor"]
+        again = self.cli("add", "APP", "Test", "--actor", "planner", "--parent", "app-1",
+                         "--related-to", "APP-1", "--depends-on", "app-2", "--request-id", "same-request")
+        self.assertTrue(again["replayed"])
+        self.assertEqual(again["key"], created["key"])
+        second = self.agent("planner")
+        self.assertTrue(second.call("create_task", **request)["replayed"])
+        request["title"] = "Changed"
+        self.assertEqual(second.call("create_task", **request)["error"]["code"], "conflict")
+        self.assertEqual(first.call("workspace")["cursor"], before)
+        self.assertEqual(second.call("list_tasks")["total"], 3)
+        self.assertEqual(second.call("get_context", key="APP-1")["children"][0]["key"], "APP-3")
+        self.cli("unlink", "APP-3", "APP-1", "--type", "parent", "--version", "1")
+        second.call("set_relation", key="APP-3", target="APP-1", relation="parent", version=2)
+        self.cli("unlink", "APP-3", "APP-1", "--type", "related_to", "--version", "3")
+        self.cli("link", "APP-3", "APP-1", "--type", "related_to", "--version", "4")
+        self.cli("unlink", "APP-3", "APP-2", "--version", "5")
+        ctx = first.call("get_context", key="APP-3")
+        self.assertEqual(ctx["parent"]["key"], "APP-1")
+        self.assertEqual(ctx["related_to"][0]["key"], "APP-1")
+        self.assertEqual(ctx["inputs"], [])
+        self.assertIn("claim", ctx["allowed_actions"])
+        self.assertEqual(first.call("list_notifications", after=before)["notifications"][0]["key"], "APP-3")
+
+    def test_inbox_delivers_to_the_bound_recipient_on_both_transports(self):
+        self.cli("init", "APP", "App")
+        self.cli("init", "LIB", "Library")
+        writer, qa, other = self.agent("builder"), self.agent("qa"), self.agent("qa", "LIB")
+        listed = {item["name"]: item for item in qa.request("tools/list")["result"]["tools"]}
+        self.assertTrue(listed["list_notifications"]["annotations"]["readOnlyHint"])
+        self.assertFalse(listed["set_relation"]["annotations"]["readOnlyHint"])
+        self.assertIn("request_id", listed["create_task"]["inputSchema"]["properties"])
+        writer.call("create_task", title="A")
+        writer.call("claim_task", key="APP-1")
+        start = qa.call("workspace")["cursor"]
+        writer.call("add_comment", key="APP-1", text="Ready")
+        writer.call("report_task", key="APP-1", version=2, summary="Result", verification="Test passed",
+                    outcome="review", to_agent="qa", next_step="Check the results")
+        page = qa.call("list_notifications", after=start, limit=1)
+        self.assertEqual(page["notifications"], [])
+        self.assertTrue(page["has_more"])
+        review = qa.call("list_notifications", after=page["next_after"], kind="review")
+        self.assertEqual(review["notifications"][0]["next_step"], "Check the results")
+        self.assertEqual(review, self.cli("inbox", "APP", "--after", str(page["next_after"]),
+                                          "--actor", "qa", "--kind", "review"))
+        self.assertEqual(writer.call("list_notifications")["notifications"], [])
+        self.assertEqual(other.call("list_notifications")["notifications"], [])
+        self.assertIn("done", qa.call("get_context", key="APP-1")["allowed_actions"])
+        self.assertNotIn("done", writer.call("get_context", key="APP-1")["allowed_actions"])
+        for name, args in [("list_notifications", {"actor": "qa"}), ("list_notifications", {"after": -1}),
+                           ("list_notifications", {"kind": "comment"}), ("list_notifications", {"project": "APP"}),
+                           ("get_context", {"key": "APP-1", "actor": "qa"}),
+                           ("create_task", {"title": "Task", "request_id": False}),
+                           ("create_task", {"title": "Task", "related_to": [1]}),
+                           ("set_relation", {"key": "APP-1", "version": 3, "target": "APP-2", "relation": "other"})]:
+            self.assertEqual(writer.call(name, **args)["error"]["code"], "invalid")
 
     def test_packaged_entrypoint(self):
         manifest = json.loads((PLUGIN/"plugin.json").read_text())

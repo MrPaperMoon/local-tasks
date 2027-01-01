@@ -34,6 +34,8 @@ Use the returned `key` and `version` in scripts. Run `./tasks --help` to list th
 
 The first command prints launch settings for your MCP client. It leaves the client’s configuration intact. The second runs the server over stdio and waits for JSON-RPC input. If you run the server by hand, press Ctrl+C before continuing with the examples.
 
+For **Codex**, run `./tasks config APP --actor developer --format codex`. Copy the printed `[mcp_servers.local-tasks]` table into the [trusted project’s `.codex/config.toml`](https://developers.openai.com/codex/mcp/). Replace an existing table of the same name instead of adding a second one. The output contains machine-specific paths. Keep it local and regenerate it if you move the tracker or restore a backup.
+
 Give each agent a distinct, stable name. Without one, the server generates a name for the session. Start with `workspace`. Use `get_context` for work you already own and `claim_task` to start a new task. See the [agent instructions](../plugins/local-tasks/skills/tasks/SKILL.md) for the full sequence and the [workflow guarantees](agent-workflow.md) for the behavior under contention.
 
 ## Select a project
@@ -62,6 +64,19 @@ Set `LOCAL_TASKS_PROJECT` or bind a directory to omit the project argument. For 
 
 ## Agent workflow
 
+### Retry task creation
+
+Generate a `request_id` for each logical task **before** sending `create_task`. Keep that ID and the original arguments until you have the result. Use `--request-id` with `./tasks add`. The ID is a nonempty string of up to 128 characters after trimming. The project database and agent name define its scope.
+
+| Request | Result |
+| --- | --- |
+| First use of an ID | The engine commits the task, its links, history, and the ID together. The response has `replayed: false`. |
+| Same ID and normalized inputs, even after a restart | The response has `replayed: true` and the current state of the original task. The task may have changed or been archived. No new task or event is written. |
+| Same ID with different inputs | The engine returns `conflict`. Check the original request before choosing a new ID. |
+| No ID | Each successful call creates a separate task, even if the titles match. |
+
+The comparison uses the original creation fields with defaults applied. Order does not matter for `depends_on` or `related_to`. Tag order matters because the board displays it. A failed transaction leaves the ID available for a corrected request. Use a stable `--actor` to retry across processes or switch between CLI and MCP.
+
 ### Choose a task
 
 `workspace` returns three lists in a single snapshot.
@@ -78,7 +93,25 @@ Without a key, `claim_task` first looks for work reserved for the caller, then f
 
 Tasks move from `todo` to `in_progress` to `done`, with an optional `review` step. A task stays blocked until every prerequisite is done.
 
-For example, if `APP-3` already exists at version 1, `./tasks link APP-3 APP-1 --version 1` makes it wait for `APP-1`. Skip this command in the running example, which creates `APP-3` later. The engine rejects cycles, including self-links. To remove a dependency, use `unlink` with the current version of the dependent task.
+### Choose the right link
+
+All links stay inside the project. These examples use a separate project key, `DEV`, and assume `DEV-3` is at version 1. Choose one row for the relationship you need.
+
+| Intent | CLI | MCP | Effect |
+| --- | --- | --- | --- |
+| Wait for a prerequisite | `./tasks link DEV-3 DEV-1 --version 1` | `set_dependency` with `requires="DEV-1"` | DEV-3 waits for DEV-1 to finish. |
+| Group a subtask | `./tasks link DEV-3 DEV-1 --type parent --version 1` | `set_relation` with `target="DEV-1"` and `relation="parent"` | DEV-3 has one parent. DEV-1 lists it in `children`. |
+| Connect related work | `./tasks link DEV-3 DEV-1 --type related_to --version 1` | `set_relation` with `target="DEV-1"` and `relation="related_to"` | Both tasks show each other under `related_to`. |
+
+For each MCP call include `key="DEV-3"` and `version=1`. To remove a link, use `unlink` or pass `action="remove"` with the latest version. Only the source task’s version changes. Both histories record the link. To change a parent, remove the old parent first. The engine rejects self-links and cycles in either the dependency graph or the parent hierarchy. Only dependencies affect eligibility.
+
+You can also pass `depends_on` and `related_to` as lists and `parent` as a single task key to `create_task`. On the CLI repeat `--depends-on` and `--related-to` for each target and supply at most one `--parent`.
+
+### Check available actions
+
+Call `get_context` or run `./tasks context APP-2 --actor developer` before deciding what to do. `allowed_actions` maps each available transition to its tool, required arguments, and report outcome where relevant. `unavailable_actions` gives the error code, message, and any details such as `blocked_by` or `dependents`. For example, a task waiting for APP-1 identifies APP-1 under `unavailable_actions.claim.blocked_by`.
+
+The preview covers `claim`, `done`, `review`, `handoff`, `release`, and `reopen` for the current agent. It reflects one snapshot. A write checks the rules again in a transaction. Refresh the context on a conflict because another agent may have claimed the task or changed the prerequisites.
 
 ### Hand off work or request a review
 
@@ -111,6 +144,23 @@ Reconnect with the same agent name and call `workspace`, then `get_context`. The
 Supply the current task `version` for `edit`, `link`, `unlink`, `publish`, reports, and returns. Creation, `claim`, `next`, and comments do not require a version. On `conflict`, read the context again. Comments and artifact publications create events and leave the task version unchanged.
 
 `list_events(after=…)` returns events in ascending ID order. Use `before` for older entries in reverse order. Keep a cursor per workspace and advance it after processing each event. Migrated event IDs can have gaps.
+
+### Poll the agent inbox
+
+Run `./tasks inbox APP --actor tester --after 0` or call `list_notifications`. The inbox reads committed events on demand. Use `--kind` or `kind` to select one category.
+
+| Kind | Recipient |
+| --- | --- |
+| `ready` | The agent holding the reservation when the last blocker finished or was removed. An empty recipient means the task entered the shared queue. |
+| `handoff` | The named recipient, who must claim the task. |
+| `review` | The reviewer, or the reporting agent for a self-review. The task is already active. |
+| `returned` | The previous assignee after a release, forced recovery, or reopening. |
+
+`actor` on a notice identifies who caused the event. `recipient` records who could act at the time. Later assignments do not redirect old notices. A new unblocked task appears directly in `workspace.ready`. A `ready` notification only describes a transition from blocked to ready.
+
+1. Start with `after=0` for history, or use the `cursor` from `workspace` to watch future changes. Resume from your saved cursor when one exists.
+2. Process the page and save `next_after` even when `notifications` is empty. The limit counts **project events scanned** (default 50, maximum 200). Continue while `has_more` is true.
+3. Keep separate cursors for each database, agent, and filter. Recheck `workspace` or `get_context` before acting. A notification can become stale and never grants ownership.
 
 ### When can a result be reopened?
 
@@ -163,9 +213,11 @@ If a storage directory has been replaced, or a previously missing `projects/` di
 
 Run `./tasks office APP --markdown` to print a snapshot in the [AI Office team-dashboard format](https://github.com/MrPaperMoon/ai-office/blob/fbcc282146d1cb4e2eeff1ed427b64dce9d8726d/skills/implement-android-code/references/team-dashboard.md). Use `./tasks office --demo --markdown` for a separate temporary example with the same tasks as the demo board. The command `./tasks office WEB` always targets the regular `WEB` workspace. Omit `--markdown` for JSON.
 
-The snapshot contains tasks, current assignments, dependencies, and up to 20 recent events per task. Review appears as a stage of active work. The exporter preserves the dependency type required by the AI Office validator in `links[].type`. The snapshot excludes file contents. Older events without saved state remain in the main event log. Markdown output has a 2 MiB limit. The command writes to stdout and leaves working documents untouched.
+The snapshot contains tasks, current assignments, dependencies, and up to 20 recent events per task. Review appears as a stage of active work. Only dependencies go into `links`, using the type required by the AI Office validator. Parent and related-task changes appear in history. The snapshot excludes file contents. Older events without saved state remain in the main event log. Markdown output has a 2 MiB limit. The command writes to stdout and leaves working documents untouched.
 
 ## Migration and backups
+
+Existing v2 projects can use the new tools immediately. The first write that uses a request ID or a nonblocking link adds the relevant table inside the transaction. Backups preserve both. Older events without a recorded readiness recipient stay in history. The inbox never guesses their intended audience.
 
 - To split a shared v1 database, stop the old writers. Run `./tasks migrate` or `./tasks migrate --source /path/to/tasks.sqlite3`. Each project gets a separate file with its original keys, versions, archives, and event IDs. Migration reads a single snapshot and leaves the source in place. Later writes to the old database stay there.
 - A colliding key or path stops the migration. If the process stopped while publishing several projects, inspect `./tasks projects --all` and retry with `--root` pointing to a new empty directory. Existing files stay intact.

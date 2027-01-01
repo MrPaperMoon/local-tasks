@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "local-tasks",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A local task tracker for agents with a separate queue, dependency graph, artifact store, and history for each project.",
   "extensions": {
     "com.openai": {

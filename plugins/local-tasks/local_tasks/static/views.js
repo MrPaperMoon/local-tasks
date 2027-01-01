@@ -134,7 +134,7 @@ function related(s, title, list, incoming) {
       const outputs = dep.report?.artifacts || dep.artifacts || []
       return `<div class="relation">
         <button class="related" data-task="${dep.key}">
-          <span class="${status(item)}">${icon(status(item),16)}</span>
+          ${item?`<span class="${status(item)}">${icon(status(item),16)}</span>`:icon('file',16)}
           <span class="grow"><span class="key">${dep.key}</span>${esc(dep.title)}</span>${icon('next',15)}
         </button>
         ${dep.reason?`<p>${esc(dep.reason)}</p>`:''}
@@ -178,7 +178,10 @@ export function detail(s, t) {
       ${other.length?`<section class="section"><h3>${report?'Other artifacts':'Artifacts'}<span>${other.length}</span></h3>
          ${other.map(a=>material(a)).join('')}</section>`:''}
       ${related(s,'Dependent tasks',t.dependents,false)}
-      ${s.mode!=='demo'?`<div class="terminal-label">Get task context</div>${snippet(`${s.board.command} context ${t.key}`)}`:''}
+      ${related(s,'Parent',t.parent?[t.parent]:[],false)}
+      ${related(s,'Subtasks',t.children||[],false)}
+      ${related(s,'Related tasks',t.related_to||[],false)}
+      ${s.mode!=='demo'?`<div class="terminal-label">Check available actions as an agent</div>${snippet(`${s.board.command} context ${t.key} --actor worker`)}`:''}
       <button class="history-link" data-events="${t.key}">${icon('history',16)}Task history ${icon('right',15)}</button>
     </div>`
 }
@@ -258,12 +261,15 @@ function eventDetails(item) {
   const text=data.summary||data.reason||data.text||data.title||data.name
   const artifacts = data.artifact_ids || []
   return `${data.requires?`<span>Prerequisite ${ref(data.requires)}</span>`:''}
+          ${data.target && data.relation?`<span>${data.relation==='parent'?'Parent':'Related task'} · ${ref(data.target)}</span>`:''}
+          ${data.to_agent?`<div>Recipient · ${esc(data.to_agent)}</div>`:''}
+          ${Object.hasOwn(data,'ready_for')?`<div>${data.ready_for?'Ready for '+esc(data.ready_for):'Ready in the shared queue'}</div>`:''}
           ${text?`<p>${esc(text)}</p>`:''}
           ${data.verification?`<p>Verification · ${esc(data.verification)}</p>`:''}
           ${data.next_step?`<p>Next step · ${esc(data.next_step)}</p>`:''}
           ${artifacts.map((id,i)=>`<button data-artifact="${esc(id)}" class="link">${icon('file',13)}Artifact ${i+1}</button>`).join(' ')}
           ${changes}
-          ${data.blocked_by?`<div>${data.blocked_by.length?'Waiting for '+esc(data.blocked_by.join(', ')):'All prerequisites are complete'}</div>`:''}`
+          ${data.blocked_by && !Object.hasOwn(data,'ready_for')?`<div>${data.blocked_by.length?'Waiting for '+esc(data.blocked_by.join(', ')):'All prerequisites are complete'}</div>`:''}`
 }
 export function history(s) {
   const rows=s.events.map(item => `<article class="event">
@@ -288,6 +294,8 @@ export function commands(s) {
     ${snippet(`${prefix} workspace --actor worker --pretty`)}
     <div class="terminal-label">Claim the next task</div>
     ${snippet(`${prefix} next --actor worker`)}
+    <div class="terminal-label">Read agent notifications</div>
+    ${snippet(`${prefix} inbox --actor worker --after 0`)}
     <div class="terminal-label">Read events from the beginning</div>
     ${snippet(`${prefix} log --after 0`)}
     <div class="terminal-label">Show MCP configuration</div>
@@ -297,6 +305,9 @@ export function commands(s) {
 export function config(board, data) {
   const prefix=board.command
   return shellDialog(`MCP · ${board.project.key}`,`<p>This session can access only this project. Set a stable agent name in the command.</p>
+    <div class="terminal-label">Print the Codex project configuration</div>
+    ${snippet(`${prefix} config --actor worker --format codex`)}
+    <div class="terminal-label">Print JSON for other MCP clients</div>
     ${snippet(`${prefix} config --actor worker`)}
     <div class="terminal-label">Configuration with a generated session name</div>
     ${snippet(JSON.stringify(data,null,2))}

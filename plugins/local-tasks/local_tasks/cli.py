@@ -10,6 +10,8 @@ from pathlib import Path
 from . import Catalog, Tracker, TrackerError, __version__
 from .artifacts import MAX_BYTES
 from .model import COLORS, PRIORITIES, STATUSES, default_root, identifier, invalid, string
+from .notifications import NOTIFICATION_KINDS
+from .workflow import REPORT_FIELDS
 
 
 def binding(tracker):
@@ -20,8 +22,19 @@ def mcp_config(tracker, actor=None):
     entry = Path(__file__).resolve().parents[1] / "run.py"
     args = ["-B", str(entry), *binding(tracker)]
     if actor:
-        args.extend(["--actor", actor])
+        # A leading dash would otherwise be parsed as another option on launch.
+        args.extend([f"--actor={actor}"] if actor.startswith("-") else ["--actor", actor])
     return {"mcpServers": {"local-tasks": {"command": sys.executable, "args": [*args, "mcp"]}}}
+
+
+def codex_config(config):
+    """A project-scoped TOML snippet using the same pinned launch parameters as JSON."""
+    server = config["mcpServers"]["local-tasks"]
+    def literal(value):
+        # Keep non-BMP characters intact. UTF-16 surrogate pairs are invalid TOML.
+        return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
+    return (f'[mcp_servers.local-tasks]\ncommand = {literal(server["command"])}\n'
+            f'args = {literal(server["args"])}')
 
 
 def folder(value):
@@ -92,6 +105,9 @@ def arguments(argv):
         p.add_argument("project", nargs="?")
         if name == "workspace":
             p.add_argument("--limit", type=int)
+        if name == "config":
+            p.add_argument("--format", choices=("json", "codex"), default="json",
+                           help="print MCP JSON or a Codex project config.toml snippet")
         if name == "office":
             p.add_argument("--demo", action="store_true", help="use a separate temporary demo project")
             p.add_argument("--markdown", action="store_true",
@@ -101,6 +117,11 @@ def arguments(argv):
     p.add_argument("title")
     p.add_argument("--depends-on", "--requires", action="append", metavar="KEY",
                    help="prerequisite task key (repeat for multiple tasks)")
+    p.add_argument("--request-id", action="append",
+                   help="reuse this ID and the same inputs to retry a create as the same agent")
+    p.add_argument("--parent", action="append", metavar="KEY",
+                   help="group this task under one parent without blocking work")
+    p.add_argument("--related-to", action="append", metavar="KEY", help="add a two-way reference (repeatable)")
     task_options(p)
     p = command("list", "Find tasks in one project")
     p.add_argument("project", nargs="?")
@@ -120,9 +141,11 @@ def arguments(argv):
     p.add_argument("--title")
     task_options(p)
     command("claim", "Claim a specific task").add_argument("key")
-    for name, label in (("link", "Add a prerequisite"), ("unlink", "Remove a prerequisite")):
+    for name, label in (("link", "Add a task link"), ("unlink", "Remove a task link")):
         p = edit(name, label)
-        p.add_argument("requires", help="key of the task that must finish first")
+        p.add_argument("target", help="key of the prerequisite, parent or related task")
+        p.add_argument("--type", dest="relation", choices=("depends_on", "parent", "related_to"),
+                       default="depends_on", help="only depends_on blocks work (default)")
         p.add_argument("--reason")
     p = edit("publish", "Save an immutable artifact revision")
     p.add_argument("file", nargs="?", type=Path, default=None, help="import a file up to 16 MiB")
@@ -145,9 +168,9 @@ def arguments(argv):
         p = edit(name, label)
         p.add_argument("--summary", required=True)
         p.add_argument("--verification", required=True)
-        p.add_argument("--next-step", required=name != "done")
+        p.add_argument("--next-step", required="next_step" in REPORT_FIELDS[name])
         if name != "done":
-            p.add_argument("--to", dest="to_agent", required=name == "handoff")
+            p.add_argument("--to", dest="to_agent", required="to_agent" in REPORT_FIELDS[name])
         g = p.add_mutually_exclusive_group()
         g.add_argument("--artifact", dest="artifact_ids", action="append",
                        help="artifact revision ID (repeat for multiple revisions)")
@@ -166,6 +189,11 @@ def arguments(argv):
     p.add_argument("--after", type=int)
     p.add_argument("--before", type=int)
     p.add_argument("--limit", type=int)
+    p = command("inbox", "Read agent notifications in event order. Continue from next_after even on empty pages.")
+    p.add_argument("project", nargs="?")
+    p.add_argument("--after", type=int, help="last project event ID examined (default 0)")
+    p.add_argument("--kind", choices=NOTIFICATION_KINDS)
+    p.add_argument("--limit", type=int, help="events to examine per page, up to 200 (default 50)")
     command("backup", "Back up a project and its artifacts").add_argument("destination")
     p = command("board", "Start the local board on 127.0.0.1")
     p.add_argument("--port", type=int, default=8765)
@@ -232,8 +260,14 @@ def read(db, id, out=None, **args):
     return {**metadata, "path": str(path)}
 
 
+def _scalar_option(value):
+    # Python 3.9 argparse turns the literal value in --option=-- into an empty list.
+    # These options take one string. A standalone -- still ends option parsing.
+    return "--" if value == [] else value
+
+
 def execute(cmd, args):
-    actor = args.pop("actor", os.environ.get("LOCAL_TASKS_ACTOR"))
+    actor = _scalar_option(args.pop("actor", os.environ.get("LOCAL_TASKS_ACTOR")))
     if actor is not None:
         actor = string(actor, "Agent name", 80)
     root = args.pop("root", None)
@@ -298,9 +332,21 @@ def execute(cmd, args):
         from .office import snapshot
         return snapshot(db)
     if cmd == "add":
+        # Reject ambiguous input instead of silently discarding an earlier ID or parent.
+        for field in ("parent", "request_id"):
+            if field in args:
+                if len(args[field]) != 1:
+                    invalid(f"Supply --{field.replace('_', '-')} only once.")
+                args[field] = _scalar_option(args[field][0])
         return db.create_task(db.project, **args)
+    if cmd == "inbox":
+        return db.list_notifications(**args)
     if cmd in ("link", "unlink"):
-        return db.set_dependency(action="add" if cmd == "link" else "remove", **args)
+        action = "add" if cmd == "link" else "remove"
+        relation = args.pop("relation")
+        if relation == "depends_on":
+            return db.set_dependency(requires=args.pop("target"), action=action, **args)
+        return db.set_relation(relation=relation, action=action, **args)
     if cmd in ("release", "recover"):
         return db.release_task(recover=cmd == "recover", **args)
     if cmd in ("done", "handoff", "review"):
@@ -322,6 +368,7 @@ def main(argv=None):
             stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     args = arguments(argv)
     cmd = args.pop("command")
+    config_format = args.pop("format", None)
     args.pop("json", None)
     markdown = args.pop("markdown", False)
     pretty = args.pop("pretty", False) or cmd == "config"
@@ -331,6 +378,8 @@ def main(argv=None):
             if markdown:
                 from .office import markdown as render
                 print(render(result))
+            elif config_format == "codex":
+                print(codex_config(result))
             else:
                 print(json.dumps(result, ensure_ascii=False, indent=2 if pretty else None))
         return 0

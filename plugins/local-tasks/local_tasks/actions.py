@@ -1,6 +1,8 @@
 """Project-scoped MCP tools. Only explicitly described arguments reach the engine."""
 from .artifacts import CHUNK
 from .model import PRIORITIES, STATUSES, TrackerError, invalid
+from .notifications import NOTIFICATION_KINDS
+from .workflow import REPORT_FIELDS
 
 TEXT = {"type": "string"}
 NUMBER = {"type": "integer", "minimum": 1}
@@ -12,6 +14,8 @@ VERSION = {**NUMBER, "description": "Current task version. If it conflicts, refr
 LIMIT = {**NUMBER, "maximum": 200, "description": "Page size (default 50)."}
 PAGE = {"limit": LIMIT, "offset": ZERO}
 EDIT = {"key": TASK, "version": VERSION}
+LINK = {**EDIT, "action": {**TEXT, "enum": ["add", "remove"]},
+        "reason": {**TEXT, "maxLength": 1000}}
 REASON = {**EDIT, "reason": {**TEXT, "maxLength": 2000}}
 FIELDS = {
     "title": {**TEXT, "maxLength": 240}, "description": {**TEXT, "maxLength": 32000},
@@ -32,7 +36,8 @@ def tool(description, properties, required=(), *, write=False):
 TOOLS = {
     "workspace": tool(
         "Start here. Read your project, agent name, current assignments, eligible queue, "
-        "blockers and event cursor in one snapshot. Resume active work via get_context.",
+        "blockers and event cursor in one snapshot. Resume active work via get_context. "
+        "Use the cursor with list_notifications to watch for new work.",
         {"limit": {**NUMBER, "maximum": 100}}),
     "claim_task": tool(
         "Claim a task and get its context in one transaction. Omit key to take the next eligible task. "
@@ -41,6 +46,8 @@ TOOLS = {
     "get_context": tool(
         "Resume with current version, prerequisites, pinned reports and artifact IDs, dependents, "
         "last_report with pinned revisions, separate last_return reason, recent notes and a cursor. "
+        "Inspect parent, children and related_to separately from prerequisites. allowed_actions gives "
+        "the tool and required fields for each transition. unavailable_actions explains denials. "
         "Read artifact bodies with get_artifact.",
         {"key": TASK, "limit": {**NUMBER, "maximum": 30}}, ("key",)),
     "list_tasks": tool(
@@ -49,9 +56,12 @@ TOOLS = {
         {"query": TEXT, "status": {**TEXT, "enum": list(STATUSES)}, "priority": FIELDS["priority"],
          "assignee": TEXT, "tag": TEXT, "archived": FLAG, "ready": FLAG, "blocked": FLAG, **PAGE}),
     "create_task": tool(
-        "Create a task in the queue and link it to existing prerequisites in one transaction. "
-        "The task waits until all prerequisites are done.",
-        {**FIELDS, "depends_on": {"type": "array", "items": TASK}}, ("title",), write=True),
+        "Create a queued task and its links atomically. Only depends_on blocks work. "
+        "Set a stable request_id before sending. Retrying as the same agent with the same "
+        "inputs returns the original task with replayed=true. Changed inputs conflict.",
+        {**FIELDS, "depends_on": {"type": "array", "items": TASK},
+         "parent": TASK, "related_to": {"type": "array", "items": TASK},
+         "request_id": {**TEXT, "minLength": 1, "maxLength": 128}}, ("title",), write=True),
     "update_task": tool(
         "Edit metadata, reserve an unassigned todo task or archive. To restore send only archived=false "
         "with key and version. Use the workflow tools to change status or transfer work.",
@@ -59,8 +69,12 @@ TOOLS = {
     "set_dependency": tool(
         "By default, make key wait for the task named in requires. Use action=remove to drop that dependency. "
         "Either change increments the version of key. Cross-project links and cycles are rejected.",
-        {**EDIT, "requires": TASK, "action": {**TEXT, "enum": ["add", "remove"]},
-         "reason": {**TEXT, "maxLength": 1000}}, (*EDIT, "requires"), write=True),
+        {**LINK, "requires": TASK}, (*EDIT, "requires"), write=True),
+    "set_relation": tool(
+        "Add or remove a nonblocking link in this project. For parent, key is the child and target "
+        "is its only parent. related_to is symmetric. Default action is add. Only key's version changes.",
+        {**LINK, "target": TASK, "relation": {**TEXT, "enum": ["parent", "related_to"]}},
+        (*EDIT, "target", "relation"), write=True),
     "publish_artifact": tool(
         "Persist UTF-8 text OR base64 bytes, never a path. Use expected_revision=0 for a new name, "
         "otherwise the most recent revision. Returns an immutable ID. Task version stays unchanged. "
@@ -79,11 +93,11 @@ TOOLS = {
         "to_agent and next_step. The recipient must claim the task. For review, supply next_step and "
         "optionally to_agent to transfer active work immediately. Use artifact_ids to pin revisions "
         "(default latest per name, [] for none).",
-        {**EDIT, "outcome": {**TEXT, "enum": ["done", "review", "handoff"]},
+        {**EDIT, "outcome": {**TEXT, "enum": list(REPORT_FIELDS)},
          "summary": {**TEXT, "maxLength": 8000}, "verification": {**TEXT, "maxLength": 4000},
          "next_step": {**TEXT, "maxLength": 4000}, "to_agent": TEXT,
          "artifact_ids": {"type": "array", "items": ASSET}},
-        (*EDIT, "summary", "verification"), write=True),
+        (*EDIT, *REPORT_FIELDS["done"]), write=True),
     "release_task": tool(
         "Release your own reservation or active work to the shared queue with a reason.",
         REASON, tuple(REASON), write=True),
@@ -98,6 +112,13 @@ TOOLS = {
         "Read history newest first. Pass before for older history, or after for changes in increasing "
         "ID order (start at 0 or a saved cursor). Continue from the last ID while has_more is true.",
         {"key": TASK, "after": ZERO, "before": NUMBER, "limit": LIMIT}),
+    "list_notifications": tool(
+        "Read your handoffs, review requests, returns, and tasks whose last blocker cleared. "
+        "An empty recipient means shared work. Start at after=0 or a workspace cursor. "
+        "Use next_after even on empty pages and continue while has_more. Keep a cursor per filter. "
+        "These are historical events. Refresh context and claim queued work before starting.",
+        {"after": ZERO, "kind": {**TEXT, "enum": list(NOTIFICATION_KINDS)},
+         "limit": {**LIMIT, "description": "Maximum project events to scan (default 50)."}}),
 }
 
 
