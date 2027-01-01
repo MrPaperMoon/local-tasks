@@ -1,0 +1,20 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "local-tasks",
+  "version": "0.2.0",
+  "description": "Изолированная очередь, артефакты, зависимости и история агентов в каждом проекте.",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Локальные задачи",
+        "shortDescription": "Рабочая область агентов",
+        "longDescription": "Агенты берут готовую работу, читают отчёты предшественников и передают результаты с точными версиями артефактов. Каждый сеанс MCP видит один локальный проект.",
+        "category": "Productivity",
+        "capabilities": [],
+        "defaultPrompt": "Покажи, какую работу я могу продолжить в текущем проекте и что её блокирует.",
+        "logo": "./assets/board.svg",
+        "composerIcon": "./assets/board.svg"
+      }
+    }
+  }
+}

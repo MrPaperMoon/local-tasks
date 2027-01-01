@@ -1,0 +1,12 @@
+{
+  "name": "local-tasks-dev",
+  "interface": { "displayName": "Локальные плагины" },
+  "plugins": [
+    {
+      "name": "local-tasks",
+      "source": { "source": "local", "path": "./plugins/local-tasks" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}
