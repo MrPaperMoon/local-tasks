@@ -1,100 +1,86 @@
-![Local Tasks. One SQLite file per project. An analyst on APP-1 passes api.json to a developer on APP-2.](docs/images/cover.svg)
+![Local Tasks, a local task tracker for AI agents. An agent connects through MCP or the CLI to one SQLite database per project.](docs/images/cover.svg)
 
-**AI agents share tasks and files locally through MCP or the CLI.** An analyst approves `api.json` and ends the session. A developer starts a fresh session, claims the next task, and gets the analyst’s report, verification results, and the exact file revision the analyst approved.
+**Local Tasks gives Codex and other AI agents a shared task list that lasts beyond a chat.** Keep one copy of the tracker on your machine and connect it to as many projects as you need. Each project has its own SQLite database for tasks, dependencies, file revisions, and history.
 
-[Quick start](#quick-start) · [Agents and MCP](#agents-and-mcp) · [Demo project](#demo-project) · [Presentation (PDF)](docs/presentation.pdf) · [Guide](docs/guide.md)
+A new agent session can see where the last one stopped, claim work that is ready, and read the exact files another agent used. Agents work through the **Model Context Protocol (MCP)** or the **CLI**. The browser board is optional.
+
+[Quick start](#quick-start) · [MCP tools](#mcp-tools) · [CLI example](#try-it-from-the-cli) · [Presentation (PDF)](docs/presentation.pdf) · [Guide](docs/guide.md)
 
 ## Quick start
 
-Run the commands from the repository root with **Python 3.9+** and its standard SQLite module. The CLI works on its own. The plugin and browser board are optional.
+Run these commands from the Local Tasks directory with **Python 3.9+** and its standard SQLite module. On Windows, use `python tasks` in place of `./tasks`. No package installation or hosted service is required.
 
-Start with a fresh `APP` project. The developer’s task, `APP-2`, waits for the analyst to finish `APP-1`.
-
-```sh
-./tasks init APP "Order API client"
-./tasks add APP "Agree on the order endpoint"
-./tasks add APP "Build the client" --depends-on APP-1
-
-./tasks next APP --actor analyst
-./tasks publish APP-1 --actor analyst --version 2 \
-  --name api.json --text '{"method":"POST","path":"/orders"}'
-./tasks done APP-1 --actor analyst --version 2 \
-  --summary "Agreed on POST /orders" --verification "Checked method and path"
-
-./tasks next APP --actor developer --pretty
-```
-
-The last command claims `APP-2`. Its JSON response includes the analyst’s report in `inputs[0].report`. Copy the ID from `inputs[0].report.artifacts[0].id` and run `./tasks read <ID> --project APP` to read the contract.
-
-Here `--version 2` is the **task version** after the claim. **File revisions** start at 1 and advance independently. In scripts, use the `version` returned by the engine.
-
-<details>
-<summary><strong>What if a newer draft exists when the analyst signs off?</strong></summary>
-
-Continue in the same project. Save the ID of the approved file, publish a second draft, then pin the first revision in the report.
+Choose a project key and replace `../my-project` with the directory where your agent works.
 
 ```sh
-./tasks add APP "Approve an API version"
-./tasks claim APP-3 --actor analyst
-
-approved=$(./tasks publish APP-3 --actor analyst --version 2 \
-  --name api.json --text '{"path":"/v1/orders"}' |
-  python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
-
-./tasks publish APP-3 --actor analyst --version 2 --expected-revision 1 \
-  --name api.json --text '{"path":"/v2/orders"}'
-./tasks done APP-3 --actor analyst --version 2 --artifact "$approved" \
-  --summary "Keep v1" --verification "Approved the v1 endpoint"
-./tasks context APP-3 --pretty
+./tasks init APP "My project" --dir ../my-project
+./tasks config APP --actor builder --format codex
 ```
 
-The report in `last_report.artifacts` points to revision 1. The top-level `artifacts` list shows revision 2. Run `./tasks read "$approved" --project APP` to retrieve `/v1/orders`.
+The first command creates `.data/projects/APP/tasks.sqlite3` and records the directory binding. It leaves your project files alone. The second prints settings without changing your client.
 
-</details>
+- **Codex** — Copy the printed TOML into the [trusted project’s `.codex/config.toml`](https://developers.openai.com/codex/mcp/).
+- **Other MCP clients** — Run `./tasks config APP --actor builder` for JSON. To start a server over stdio yourself, run `./tasks mcp APP --actor builder`.
+- **Scripts** — Run `./tasks workspace APP --actor builder` to get JSON directly. The CLI works with the MCP server stopped.
 
-## Agents and MCP
+Give each agent a distinct name and reuse it across sessions. Each MCP process stays bound to one project and agent. For a second project, repeat the setup with a new key and folder.
 
-```sh
-./tasks config APP --actor developer
-```
+Once connected, try this prompt.
 
-This prints launch settings for an MCP client and leaves its configuration untouched. To run the server directly over stdio, use `./tasks mcp APP --actor developer`. Give each agent a stable name so it can resume work across sessions.
+> Use Local Tasks to show what I can resume, which tasks I can claim, and what is blocking the rest.
 
-| Goal | MCP call |
+## MCP tools
+
+| What the agent needs | How to get it |
 | --- | --- |
-| Resume work | Call `workspace`, then `get_context` for a task in `active`. |
-| Start a task | Call `claim_task`. The engine checks prerequisites and assigns one owner in a single transaction. |
-| Read an input | Pass an ID from `inputs[].report.artifacts` to `get_artifact`. |
-| Hand off a result | Save files with `publish_artifact`. Call `report_task` with `key`, `version`, `outcome="handoff"`, `to_agent`, `next_step`, `summary`, `verification`, and the pinned `artifact_ids`. |
-| Catch up | Call `list_events` with `after` set to the last event ID processed in this project. |
+| Resume work | Call `workspace`, then `get_context` for an active task. Check `allowed_actions` for required fields and `unavailable_actions` for reasons. |
+| Create a task safely | Supply a stable `request_id` to `create_task`. Retry with the same details and agent name to get the same task back. |
+| Organize work | Use `set_dependency` for prerequisites. Use `set_relation` for a parent or a two-way reference. Only dependencies block work. |
+| Start work | Call `claim_task`. The engine checks prerequisites and assigns one owner in the same transaction. |
+| Share a result | Save revisions with `publish_artifact` and pin their IDs in `report_task`. The next agent can read them with `get_artifact`. |
+| Catch up | Poll `list_notifications` for handoffs, reviews, returns, and newly unblocked tasks. Use `list_events` for the full history. |
 
-**One project per MCP session.** Each server process works as one agent in one project. The queue, dependencies, file contents, and event log live together in `.data/projects/APP/tasks.sqlite3`. The engine rejects cross-project links. A local operator with CLI and file access can choose another database. Use OS permissions to isolate untrusted processes.
+[Agent instructions](plugins/local-tasks/skills/tasks/SKILL.md) · [Workflow guarantees](docs/agent-workflow.md) · [Recovery](docs/guide.md#recover-interrupted-work)
 
-If a write returns `conflict`, call `get_context` again and check the owner and `version`. After an interruption, resume with the same agent name or [return the task to the queue](docs/guide.md#recover-interrupted-work).
+## Try it from the CLI
 
-[Agent instructions](plugins/local-tasks/skills/tasks/SKILL.md) · [Workflow guarantees](docs/agent-workflow.md) · [Backups](docs/guide.md#migration-and-backups)
-
-## Demo project
+Start with the empty `APP` project above. The planner creates two tasks. The second waits for the first and belongs to the reviewer.
 
 ```sh
-./tasks board
+./tasks add APP "Check the project binding" --actor planner --request-id check-binding
+./tasks add APP "Review the setup" --actor planner --request-id review-setup \
+  --depends-on APP-1 --assignee reviewer
 ```
 
-Open the [checkout graph](http://127.0.0.1:8765/demo/#graph). The temporary `WEB` project lasts until you stop the server. Open the [project catalog](http://127.0.0.1:8765/) to inspect your own `APP` project.
+Run those two commands again. Each response includes `"replayed": true` and the original task key. Reusing an ID with different details returns `conflict`. Without an ID, each call creates a new task.
 
-### Why are the checkout tests waiting?
+```sh
+./tasks next APP --actor builder
+./tasks workspace APP --actor builder
+./tasks publish APP-1 --actor builder --version 2 \
+  --name checks.txt --text "workspace returned APP for builder"
+./tasks done APP-1 --actor builder --version 2 \
+  --summary "Confirmed the project binding" --verification "workspace returned APP for builder"
 
-`WEB-5` needs both the order API and the checkout form. The API is in review on `WEB-3`, and another agent is building the form on `WEB-4`. In the meantime, an agent can claim independent work such as `WEB-9`.
+./tasks inbox APP --actor reviewer --after 0 --kind ready
+./tasks next APP --actor reviewer --pretty
+```
 
-![The WEB dependency graph. Dashed arrows from WEB-3 and WEB-4 show the unfinished prerequisites of WEB-5.](docs/images/dependencies.png)
+The reviewer gets a readiness notice, then claims `APP-2`. The result includes the builder’s report at `inputs[0].report`. Pass its `artifacts[0].id` to `./tasks read <ID> --project APP` to read `checks.txt`.
 
-### What does the reviewer see?
+The claim brought `APP-1` to task version 2. Publishing a file has its own revision counter and leaves the task version unchanged. In scripts, use the returned `version`. If another agent changed the task, refresh its context before retrying.
 
-Open [WEB-3](http://127.0.0.1:8765/demo/#queue/WEB-3). The developer `api-dev` sent `qa-runner` three test results, a sample response, and a request to check the shipping fee. Open `response.json`. Why does a 3,000 RUB total include shipping? The 2,750 RUB subtotal falls below the free shipping threshold, so the API adds 250 RUB.
+## Optional local board
 
-![The WEB-3 report pins checks.txt and response.json. The reviewer can also read the reports from WEB-1 and WEB-2.](docs/images/review.png)
+```sh
+./tasks board --project APP
+```
 
-To show only one project, stop the server and run `./tasks board --project APP`. Other local processes can read the board on `127.0.0.1`.
+Open [127.0.0.1:8765](http://127.0.0.1:8765/) to inspect the queue, dependency graph, artifacts, and history. The example below shows a project with five tasks. Stop the board at any time without interrupting agents.
+
+![The Local Tasks queue shows who owns each task and which prerequisites are still open.](docs/images/board.png)
+
+Omit `--project APP` for the project catalog and a temporary demo. Any local process with access to the port can read the projects served by that board. The tracker rejects cross-project links and file references. Use OS permissions to restrict untrusted processes with CLI or filesystem access.
 
 ## Test and package
 
@@ -103,6 +89,6 @@ python3 -B -m unittest -q
 python3 -B scripts/package_plugin.py
 ```
 
-The archive at `dist/local-tasks.zip` contains the engine, local board, plugin manifest, and agent instructions. Project databases and client settings stay on your machine.
+The archive at `dist/local-tasks.zip` contains the engine, board, plugin manifest, and agent instructions. It excludes project data and client settings.
 
-For [AI Office](https://github.com/MrPaperMoon/ai-office), run `./tasks office APP --markdown` to export a `team-dashboard` snapshot. The [guide](docs/guide.md) covers directory bindings, migration, and file size limits.
+For [AI Office](https://github.com/MrPaperMoon/ai-office), run `./tasks office APP --markdown` to export a `team-dashboard` snapshot. See the [guide](docs/guide.md) for project bindings, inbox cursors, file limits, and [backups](docs/guide.md#migration-and-backups).

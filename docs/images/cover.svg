@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
      width="1440" height="480" viewBox="0 0 1440 480" role="img" aria-labelledby="title desc">
   <title id="title">Local Tasks</title>
-  <desc id="desc">Each project uses one SQLite file. After the analyst completes APP-1, the developer working on APP-2 gets a link to the exact version of api.json the analyst submitted.</desc>
+  <desc id="desc">Local Tasks is a local task tracker for AI agents. An agent uses MCP or the CLI to read and update tasks in a separate SQLite file for each project.</desc>
   <defs>
     <radialGradient id="light" cx=".7" cy=".46" r=".65">
       <stop stop-color="#413985"/>
@@ -35,15 +35,57 @@
       <stop offset=".55" stop-color="#202538"/>
       <stop offset="1" stop-color="#292754"/>
     </linearGradient>
-    <linearGradient id="paper" x2=".26" y2="1">
+    <linearGradient id="folderFace" x2=".22" y2="1">
+      <stop stop-color="#9688ff"/>
+      <stop offset="1" stop-color="#6254db"/>
+    </linearGradient>
+    <linearGradient id="disk">
+      <stop stop-color="#9283f6"/>
+      <stop offset=".24" stop-color="#d4ceff"/>
+      <stop offset=".64" stop-color="#a9a0ff"/>
+      <stop offset="1" stop-color="#7061d5"/>
+    </linearGradient>
+    <linearGradient id="lid" x2=".55" y2="1">
       <stop stop-color="#fff"/>
-      <stop offset="1" stop-color="#e3e0ff"/>
+      <stop offset="1" stop-color="#d7d3ff"/>
     </linearGradient>
-    <linearGradient id="beam" x2="0" y2="1">
-      <stop stop-color="#ada2ff" stop-opacity="0"/>
-      <stop offset="1" stop-color="#ada2ff" stop-opacity=".22"/>
-    </linearGradient>
-    <path id="route" d="M753 219C828 219 802 174 884 174H1074C1134 174 1111 219 1154 219H1165"/>
+    <path id="platform" d="M-168 60l145-58q23-9 46 0l145 58q23 10 0 20L23 138q-23 9-46 0l-145-58q-23-10 0-20Z"/>
+    <path id="cylinder" d="M-68 0v35a68 25 0 0 0 136 0V0Z"/>
+    <g id="database">
+      <use xlink:href="#cylinder" y="86" fill="url(#disk)"/>
+      <ellipse cy="86" rx="68" ry="25" fill="#4942a0"/>
+      <use xlink:href="#cylinder" y="43" fill="url(#disk)"/>
+      <ellipse cy="43" rx="68" ry="25" fill="#4942a0"/>
+      <use xlink:href="#cylinder" fill="url(#disk)"/>
+      <ellipse rx="68" ry="25" fill="url(#lid)" stroke="#efedff" stroke-width="2"/>
+      <ellipse rx="45" ry="15" fill="#aca3f5" opacity=".66"/>
+      <ellipse rx="42" ry="12" cy="2" fill="#d2cbff"/>
+      <g fill="#292352">
+        <circle cx="40" cy="37" r="6"/>
+        <circle cx="40" cy="80" r="6"/>
+        <circle cx="40" cy="123" r="6"/>
+      </g>
+      <path d="M40 37v.01m0 43v.01m0 43v.01" stroke="#70e5bc" stroke-width="6" stroke-linecap="round"/>
+    </g>
+    <g id="project">
+      <use xlink:href="#platform" y="26" fill="#171936" opacity=".32"/>
+      <path d="M-179.5 70v17q0 6 11.5 10l145 58q23 9 46 0l145-58q11.5-4 11.5-10V70Z" fill="url(#base)"/>
+      <use xlink:href="#platform" fill="url(#deck)" stroke="#aea6ff" stroke-width="2"/>
+      <path d="M-139 67l128-51 151 53-83 38-145-19Z" fill="#392b95" opacity=".55"/>
+      <g transform="skewY(-10)">
+        <path d="M-124 39V-114q0-15 15-15h56q10 0 16 9l11 15h72q15 0 15 15V51l-150 19-27-15q-8-4-8-16Z"
+              fill="#5240b4" stroke="#a69afc" stroke-width="2"/>
+        <rect x="-111" y="-92" width="181" height="144" rx="11" fill="#b6aaff"/>
+        <rect x="-103" y="-82" width="181" height="144" rx="11" fill="url(#lid)"/>
+        <path d="M-86-62l5 5 10-12" fill="none" stroke="#168464" stroke-linecap="round" stroke-linejoin="round" stroke-width="5"/>
+        <path d="M-55-63h70" stroke="#9284ec" stroke-width="7" stroke-linecap="round"/>
+        <path d="M-124 39v-47l36 5-2 72-25-13q-9-5-9-17Z" fill="#4938a0"/>
+        <path d="M-97 56l8-85q2-14 16-14H79q17 0 15 17L85 59q-2 14-16 14H-81q-18 0-16-17Z"
+              fill="url(#folderFace)" stroke="#b6acff" stroke-width="2"/>
+      </g>
+      <ellipse cx="73" cy="88" rx="73" ry="26" fill="#322884" opacity=".58"/>
+      <use xlink:href="#database" x="81" y="-43"/>
+    </g>
     <path id="star" d="M0-16Q2-2 16 0Q2 2 0 16Q-2 2-16 0Q-2-2 0-16"/>
     <path id="plinth" d="M-111 54l94-41q17-7 34 0l94 41q17 8 0 16l-94 41q-17 7-34 0l-94-41q-17-8 0-16Z"/>
     <g id="station">
@@ -73,49 +115,37 @@
     <path stroke="#ffffff" stroke-width="12" stroke-linecap="round" d="M26 29v38m22-38v24m22-24v10"/>
   </g>
   <g font-family="Arial, Liberation Sans, Helvetica, sans-serif">
-    <text x="62" y="288" font-size="81" font-weight="700" letter-spacing="-2.6" fill="#fff"
-          textLength="450" lengthAdjust="spacingAndGlyphs">Local Tasks</text>
-    <text x="68" y="368" font-size="37" textLength="438" lengthAdjust="spacingAndGlyphs" fill="#d3d2ee">One SQLite file per project</text>
+    <text x="62" y="263" font-size="85" font-weight="700" letter-spacing="-2.6" fill="#fff"
+          textLength="461" lengthAdjust="spacingAndGlyphs">Local Tasks</text>
+    <text x="68" y="343" font-size="48" fill="#efedff" letter-spacing="-.8">A local task tracker</text>
+    <text x="68" y="402" font-size="48" fill="#70e5bc" font-weight="700" letter-spacing="-.8">for AI agents</text>
   </g>
 
-  <g fill="none" stroke="#70e5bc">
-    <use xlink:href="#route" stroke-width="6"/>
-    <use xlink:href="#route" stroke-width="21" opacity=".08"/>
-    <path d="M1144 201l23 18-23 18" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
-  </g>
-  <use xlink:href="#station" x="695" y="218"/>
-  <path d="M676 222l19 17 39-48" fill="none" stroke="#70e5bc" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
-  <use xlink:href="#station" transform="translate(1265 218) scale(-1 1)"/>
-  <path d="M1234 196l-17 13 17 19m29-33-17 45m29-34 17 19-17 13" fill="none" stroke="#efedff" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M792 218H1061" stroke="#70e5bc" stroke-width="21" opacity=".08"/>
+  <path d="M792 218H1061m-21-18 22 18-22 18" fill="none" stroke="#70e5bc" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="942" y="181" text-anchor="middle" font-family="Menlo, Consolas, monospace" font-weight="700" font-size="35" fill="#efedff">MCP / CLI</text>
 
-  <g transform="translate(979 345)" stroke="#bfafff">
-    <path fill="url(#beam)" d="M-72-65H72L49 0Q0 25-49 0Z" stroke="none"/>
-    <ellipse rx="96" ry="40" stroke-opacity=".33" stroke-dasharray="4 8" stroke-width="2" fill="none"/>
-    <ellipse rx="73" ry="28" stroke-opacity=".50" fill="#8a82ff" fill-opacity=".10"/>
-    <ellipse rx="49" ry="16" stroke="none" fill="#b3aaff" fill-opacity=".25"/>
+  <g transform="translate(697 209) scale(1.22)">
+    <use xlink:href="#station"/>
+    <path d="M-35-64l-7-30" fill="none" stroke="#c5bfff" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="-43" cy="-100" r="11" fill="#70e5bc"/>
+    <g transform="translate(-63 -46) skewY(-11)" fill="none" stroke="#70e5bc" stroke-linecap="round">
+      <path d="M55 41v14m44-14v14" stroke-width="12"/>
+      <path d="M65 70q12 12 24 0" stroke-width="6"/>
+    </g>
   </g>
-  <path d="M932 301v16m26-8v19m33-34v16m24-23v16" stroke="#c2b8ff" stroke-width="3" stroke-linecap="round" stroke-dasharray="5 8" opacity=".72"/>
-  <g transform="translate(979 188) rotate(-7)">
-    <path d="M-81-78q0-18 18-18h98l46 46V78q0 18-18 18H-63q-18 0-18-18Z" fill="url(#paper)"/>
-    <path d="M35-96l46 46H51q-16 0-16-16Z" fill="#aaa1ff"/>
-    <path d="M-15-50q-12 0-12 12v8q0 13-12 13 12 0 12 13v8q0 12 12 12M15-50q12 0 12 12v8q0 13 12 13-12 0-12 13v8q0 12-12 12"
-          fill="none" stroke="#6254db" stroke-width="8" stroke-linecap="round"/>
-    <text y="62" text-anchor="middle" font-family="Menlo, Consolas, monospace" font-size="29" font-weight="700" fill="#262346">api.json</text>
+  <g transform="translate(1207 205)">
+    <use xlink:href="#project"/>
+    <path d="M-65-7v39m22-43v25m22-29v10" stroke="#fff" stroke-width="12" stroke-linecap="round"/>
   </g>
   <g fill="#d9d4ff">
-    <use xlink:href="#star" x="856" y="102"/>
-    <use xlink:href="#star" x="1108" y="259"/>
-    <use xlink:href="#star" transform="translate(1130 242) scale(.45)"/>
-    <use xlink:href="#star" transform="translate(835 125) scale(.46)"/>
+    <use xlink:href="#star" x="792" y="78"/>
+    <use xlink:href="#star" transform="translate(816 101) scale(.48)"/>
+    <use xlink:href="#star" x="1351" y="105"/>
+    <use xlink:href="#star" transform="translate(1324 125) scale(.5)"/>
   </g>
-  <g text-anchor="middle">
-    <g font-family="Menlo, Consolas, monospace" font-size="35" font-weight="700" fill="#fff">
-      <text x="695" y="394">APP-1</text>
-      <text x="1265" y="394">APP-2</text>
-    </g>
-    <g font-family="Arial, Liberation Sans, Helvetica, sans-serif" font-size="32" fill="#d9d6f5">
-      <text x="695" y="435">Analyst</text>
-      <text x="1265" y="435">Developer</text>
-    </g>
+  <g text-anchor="middle" font-family="Arial, Liberation Sans, Helvetica, sans-serif" font-weight="700" font-size="37" fill="#efedff">
+    <text x="697" y="420">AI agent</text>
+    <text x="1207" y="420">SQLite per project</text>
   </g>
 </svg>
