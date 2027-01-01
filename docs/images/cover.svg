@@ -1,0 +1,151 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1440" height="480" viewBox="0 0 1440 480" role="img" aria-labelledby="title desc">
+  <title id="title">Local Tasks</title>
+  <desc id="desc">Local Tasks is a local task tracker for AI agents. An agent uses MCP or the CLI to read and update tasks in a separate SQLite file for each project.</desc>
+  <defs>
+    <radialGradient id="light" cx=".7" cy=".46" r=".65">
+      <stop stop-color="#413985"/>
+      <stop offset=".56" stop-color="#2c2c54"/>
+      <stop offset="1" stop-color="#202538"/>
+    </radialGradient>
+    <pattern id="grid" width="112" height="52" patternUnits="userSpaceOnUse">
+      <path d="M0 0l112 52M112 0L0 52" fill="none" stroke="#b3aaff" stroke-opacity=".11"/>
+    </pattern>
+    <linearGradient id="fade">
+      <stop stop-color="#202538"/>
+      <stop offset=".32" stop-color="#202538"/>
+      <stop offset=".6" stop-color="#202538" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="base">
+      <stop stop-color="#6353ce"/>
+      <stop offset=".47" stop-color="#8b7bfa"/>
+      <stop offset=".54" stop-color="#5949bc"/>
+      <stop offset="1" stop-color="#5240b4"/>
+    </linearGradient>
+    <linearGradient id="deck" x2=".82" y2="1">
+      <stop stop-color="#9e96f5"/>
+      <stop offset="1" stop-color="#7664ea"/>
+    </linearGradient>
+    <linearGradient id="shell" x2="0" y2="1">
+      <stop stop-color="#efedff"/>
+      <stop offset="1" stop-color="#aaa0ff"/>
+    </linearGradient>
+    <linearGradient id="screen" x2=".82" y2="1">
+      <stop stop-color="#3e396b"/>
+      <stop offset=".55" stop-color="#202538"/>
+      <stop offset="1" stop-color="#292754"/>
+    </linearGradient>
+    <linearGradient id="folderFace" x2=".22" y2="1">
+      <stop stop-color="#9688ff"/>
+      <stop offset="1" stop-color="#6254db"/>
+    </linearGradient>
+    <linearGradient id="disk">
+      <stop stop-color="#9283f6"/>
+      <stop offset=".24" stop-color="#d4ceff"/>
+      <stop offset=".64" stop-color="#a9a0ff"/>
+      <stop offset="1" stop-color="#7061d5"/>
+    </linearGradient>
+    <linearGradient id="lid" x2=".55" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#d7d3ff"/>
+    </linearGradient>
+    <path id="platform" d="M-168 60l145-58q23-9 46 0l145 58q23 10 0 20L23 138q-23 9-46 0l-145-58q-23-10 0-20Z"/>
+    <path id="cylinder" d="M-68 0v35a68 25 0 0 0 136 0V0Z"/>
+    <g id="database">
+      <use xlink:href="#cylinder" y="86" fill="url(#disk)"/>
+      <ellipse cy="86" rx="68" ry="25" fill="#4942a0"/>
+      <use xlink:href="#cylinder" y="43" fill="url(#disk)"/>
+      <ellipse cy="43" rx="68" ry="25" fill="#4942a0"/>
+      <use xlink:href="#cylinder" fill="url(#disk)"/>
+      <ellipse rx="68" ry="25" fill="url(#lid)" stroke="#efedff" stroke-width="2"/>
+      <ellipse rx="45" ry="15" fill="#aca3f5" opacity=".66"/>
+      <ellipse rx="42" ry="12" cy="2" fill="#d2cbff"/>
+      <g fill="#292352">
+        <circle cx="40" cy="37" r="6"/>
+        <circle cx="40" cy="80" r="6"/>
+        <circle cx="40" cy="123" r="6"/>
+      </g>
+      <path d="M40 37v.01m0 43v.01m0 43v.01" stroke="#70e5bc" stroke-width="6" stroke-linecap="round"/>
+    </g>
+    <g id="project">
+      <use xlink:href="#platform" y="26" fill="#171936" opacity=".32"/>
+      <path d="M-179.5 70v17q0 6 11.5 10l145 58q23 9 46 0l145-58q11.5-4 11.5-10V70Z" fill="url(#base)"/>
+      <use xlink:href="#platform" fill="url(#deck)" stroke="#aea6ff" stroke-width="2"/>
+      <path d="M-139 67l128-51 151 53-83 38-145-19Z" fill="#392b95" opacity=".55"/>
+      <g transform="skewY(-10)">
+        <path d="M-124 39V-114q0-15 15-15h56q10 0 16 9l11 15h72q15 0 15 15V51l-150 19-27-15q-8-4-8-16Z"
+              fill="#5240b4" stroke="#a69afc" stroke-width="2"/>
+        <rect x="-111" y="-92" width="181" height="144" rx="11" fill="#b6aaff"/>
+        <rect x="-103" y="-82" width="181" height="144" rx="11" fill="url(#lid)"/>
+        <path d="M-86-62l5 5 10-12" fill="none" stroke="#168464" stroke-linecap="round" stroke-linejoin="round" stroke-width="5"/>
+        <path d="M-55-63h70" stroke="#9284ec" stroke-width="7" stroke-linecap="round"/>
+        <path d="M-124 39v-47l36 5-2 72-25-13q-9-5-9-17Z" fill="#4938a0"/>
+        <path d="M-97 56l8-85q2-14 16-14H79q17 0 15 17L85 59q-2 14-16 14H-81q-18 0-16-17Z"
+              fill="url(#folderFace)" stroke="#b6acff" stroke-width="2"/>
+      </g>
+      <ellipse cx="73" cy="88" rx="73" ry="26" fill="#322884" opacity=".58"/>
+      <use xlink:href="#database" x="81" y="-43"/>
+    </g>
+    <path id="star" d="M0-16Q2-2 16 0Q2 2 0 16Q-2 2-16 0Q-2-2 0-16"/>
+    <path id="plinth" d="M-111 54l94-41q17-7 34 0l94 41q17 8 0 16l-94 41q-17 7-34 0l-94-41q-17-8 0-16Z"/>
+    <g id="station">
+      <use xlink:href="#plinth" y="26" fill="#171936" opacity=".64"/>
+      <path d="M-119.5 62v16q0 5 8.5 8l94 41q17 7 34 0l94-41q8.5-3 8.5-8V62Z" fill="url(#base)"/>
+      <use xlink:href="#plinth" fill="url(#deck)" stroke="#ada4ff" stroke-width="2"/>
+      <path d="M-98 57l49-29L87 49 14 90q-12 6-24 1l-88-28q-7-3 0-6" fill="#392b95" opacity=".6"/>
+      <path d="M-93 43v-83q0-19 20-23L29-84q10-2 18 2l27 14L-48 75l-34-16q-11-6-11-16Z" fill="url(#deck)"/>
+      <path d="M-91-50q4-10 18-13L29-84q10-2 18 2l27 14L-60-35Z" fill="#c5bfff"/>
+      <path d="M-85 19v23m7-19v23m7-19v23" fill="none" stroke="#5646b9" stroke-width="3" stroke-linecap="round"/>
+      <g transform="translate(-63 -46) skewY(-11)">
+        <rect width="146" height="124" rx="21" fill="url(#shell)" stroke="#dfdaff" stroke-width="2"/>
+        <rect x="11" y="12" width="124" height="88" rx="14" fill="url(#screen)" stroke="#9488e5" stroke-width="2"/>
+        <path d="M25 16h56L25 96q-10 0-10-11V27q0-11 10-11" fill="white" opacity=".045"/>
+        <path d="M101 112h21" stroke="#6254db" stroke-width="5" stroke-linecap="round"/>
+        <circle cx="25" cy="112" r="4" fill="#5443b6"/>
+      </g>
+    </g>
+  </defs>
+
+  <rect width="1440" height="480" fill="url(#light)"/>
+  <rect width="1440" height="480" fill="url(#grid)"/>
+  <rect width="1440" height="480" fill="url(#fade)"/>
+
+  <g transform="translate(68 62)">
+    <rect width="96" height="96" rx="25" fill="#6254db"/>
+    <path stroke="#ffffff" stroke-width="12" stroke-linecap="round" d="M26 29v38m22-38v24m22-24v10"/>
+  </g>
+  <g font-family="Arial, Liberation Sans, Helvetica, sans-serif">
+    <text x="62" y="263" font-size="85" font-weight="700" letter-spacing="-2.6" fill="#fff"
+          textLength="461" lengthAdjust="spacingAndGlyphs">Local Tasks</text>
+    <text x="68" y="343" font-size="48" fill="#efedff" letter-spacing="-.8">A local task tracker</text>
+    <text x="68" y="402" font-size="48" fill="#70e5bc" font-weight="700" letter-spacing="-.8">for AI agents</text>
+  </g>
+
+  <path d="M792 218H1061" stroke="#70e5bc" stroke-width="21" opacity=".08"/>
+  <path d="M792 218H1061m-21-18 22 18-22 18" fill="none" stroke="#70e5bc" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="942" y="181" text-anchor="middle" font-family="Menlo, Consolas, monospace" font-weight="700" font-size="35" fill="#efedff">MCP / CLI</text>
+
+  <g transform="translate(697 209) scale(1.22)">
+    <use xlink:href="#station"/>
+    <path d="M-35-64l-7-30" fill="none" stroke="#c5bfff" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="-43" cy="-100" r="11" fill="#70e5bc"/>
+    <g transform="translate(-63 -46) skewY(-11)" fill="none" stroke="#70e5bc" stroke-linecap="round">
+      <path d="M55 41v14m44-14v14" stroke-width="12"/>
+      <path d="M65 70q12 12 24 0" stroke-width="6"/>
+    </g>
+  </g>
+  <g transform="translate(1207 205)">
+    <use xlink:href="#project"/>
+    <path d="M-65-7v39m22-43v25m22-29v10" stroke="#fff" stroke-width="12" stroke-linecap="round"/>
+  </g>
+  <g fill="#d9d4ff">
+    <use xlink:href="#star" x="792" y="78"/>
+    <use xlink:href="#star" transform="translate(816 101) scale(.48)"/>
+    <use xlink:href="#star" x="1351" y="105"/>
+    <use xlink:href="#star" transform="translate(1324 125) scale(.5)"/>
+  </g>
+  <g text-anchor="middle" font-family="Arial, Liberation Sans, Helvetica, sans-serif" font-weight="700" font-size="37" fill="#efedff">
+    <text x="697" y="420">AI agent</text>
+    <text x="1207" y="420">SQLite per project</text>
+  </g>
+</svg>
