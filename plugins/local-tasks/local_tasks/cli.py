@@ -316,6 +316,10 @@ def execute(cmd, args):
 
 
 def main(argv=None):
+    # A committed write must still produce valid JSON on a pipe with a legacy encoding.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     args = arguments(argv)
     cmd = args.pop("command")
     args.pop("json", None)

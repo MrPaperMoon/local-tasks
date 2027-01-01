@@ -57,7 +57,7 @@ class ClientsTest(unittest.TestCase):
 
     def cli(self, *args, success=True):
         r = subprocess.run([sys.executable, str(ROOT/"tasks"), *args, "--json"], cwd=self.cwd,
-                           env=self.env, text=True, timeout=20, capture_output=True)
+                           env=self.env, encoding="utf-8", timeout=20, capture_output=True)
         self.assertEqual(r.returncode, 0 if success else 1, r.stderr)
         return json.loads(r.stdout if success else r.stderr)
 
@@ -304,6 +304,30 @@ class ClientsTest(unittest.TestCase):
             self.cli("list", success=False)
             del self.env["LOCAL_TASKS_DB"]
             self.assertEqual(file.read_bytes(), data)
+
+    def test_cli_utf8_after_commit_and_on_error(self):
+        self.env["PYTHONIOENCODING"] = "cp1252"
+        self.cli("init", "APP", "Example")
+        title = "Design 🧩"
+        task = self.cli("add", "APP", title, "--pretty")
+        self.assertEqual(task["title"], title)
+        self.assertEqual(self.cli("list", "APP")["total"], 1)
+        asset = self.cli("publish", task["key"], "--version", str(task["version"]),
+                         "--name", "example.txt", "--text", title)
+        missing = self.cwd / "🧩" / "copy.txt"
+        result = self.cli("read", asset["id"], "--project", "APP", "--out", str(missing), success=False)
+        self.assertEqual(result["error"]["code"], "storage")
+        self.assertIn("🧩", result["error"]["message"])
+
+    def test_cli_utf8_office_exports(self):
+        self.env["PYTHONIOENCODING"] = "ascii"
+        snapshot = self.cli("office", "--demo")
+        output = subprocess.check_output([sys.executable, str(ROOT/"tasks"), "office", "--demo", "--markdown"],
+                                         cwd=self.cwd, env=self.env, encoding="utf-8", timeout=20)
+        lines = output.splitlines()
+        self.assertEqual((lines[0], lines[-1]), ("```team-dashboard", "```"))
+        self.assertEqual(json.loads("\n".join(lines[1:-1]))["links"], snapshot["links"])
+        self.assertEqual(len(snapshot["links"]), 10)
 
     def test_office_demo_has_no_access_to_real_web(self):
         self.cli("init", "WEB", "Live project")

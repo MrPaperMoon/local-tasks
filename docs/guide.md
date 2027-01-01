@@ -23,7 +23,7 @@ The examples in this guide build on each other and assume a fresh `APP` project.
 
 At first, `APP-1` blocks `APP-2`. Once the analyst finishes, the last command claims `APP-2` for the developer. The response includes the analyst’s report and a revision ID at `inputs[0].report.artifacts[0].id`. Pass that ID to `./tasks read <ID> --project APP`.
 
-Use the returned `key` and `version` in scripts. Run `./tasks --help` to list the commands. Data commands print JSON to stdout. Failures write to stderr and return a nonzero exit code.
+Use the returned `key` and `version` in scripts. Run `./tasks --help` to list the commands. Data commands print UTF-8 JSON to stdout. Failures write to stderr and return a nonzero exit code. Read both streams as UTF-8, including redirected output and Markdown exports.
 
 ## Run MCP from the local directory
 
